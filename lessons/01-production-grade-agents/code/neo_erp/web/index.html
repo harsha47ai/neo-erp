@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Neo ERP order desk</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <!-- One page, four parts: ask the agent, see what it did, approve its drafts, check stock. -->
+  <header class="top">
+    <span class="mark">NE</span>
+    <b>Neo ERP order desk</b>
+    <span class="status" id="health"></span>
+    <label class="me">
+      <span class="second">Acting as</span>
+      <input class="in sm" id="me" value="user:sam" autocomplete="off" spellcheck="false">
+    </label>
+  </header>
+
+  <main class="col">
+    <!-- 1. A person asks. -->
+    <section class="group">
+      <h2 class="h-sec">1. Ask the agent</h2>
+      <form class="card cbody" id="ask">
+        <textarea class="in" id="req" maxlength="4000" placeholder="What do you need?"></textarea>
+        <div class="chips" id="examples"></div>
+        <div class="rowx">
+          <button class="btn primary" id="go" type="submit">Ask the order desk</button>
+          <label class="opt"><input type="checkbox" id="ro"> Read only (the agent may look, not draft)</label>
+        </div>
+      </form>
+    </section>
+
+    <!-- 2. The agent works, and every step is recorded. -->
+    <section class="group">
+      <h2 class="h-sec">2. What the agent did</h2>
+      <div class="card" id="run"><p class="empty">Ask something above, or pick a past run below.</p></div>
+    </section>
+
+    <!-- 3. Only a person can approve. -->
+    <section class="group">
+      <h2 class="h-sec">3. Waiting for a person</h2>
+      <div class="card" id="approvals"></div>
+    </section>
+
+    <!-- 4. The business data the agent works on. -->
+    <section class="group">
+      <h2 class="h-sec">4. Stock</h2>
+      <div class="card scroll" id="stock"></div>
+    </section>
+
+    <section class="group">
+      <h2 class="h-sec">Past runs</h2>
+      <div class="card scroll" id="runs"></div>
+    </section>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>
