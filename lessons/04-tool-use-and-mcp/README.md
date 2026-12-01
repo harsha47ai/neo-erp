@@ -25,9 +25,9 @@ Buyers spend a lot of time on routine purchasing work: finding the right supplie
 Doing this through well-defined tools, rather than letting a model write to the database, is what makes it safe enough for a business:
 
 - **The ERP keeps its rules.** The agent can only do what a tool allows. Inactive suppliers, negative quantities and over-limit orders are rejected by the tool, whatever the model asks for.
-- **Writes are drafts, not decisions.** The only write tool creates a *draft* purchase order. Nothing is sent to a supplier and no money is committed until a person approves it.
+- **Agents propose, people decide.** The only write tool creates a purchase order that waits for approval (status `pending_approval`). Nothing is sent to a supplier and no money is committed until a person approves it, and the core service won't let an agent approve its own order.
 - **One integration, many clients.** The same MCP server serves this lesson's agent today and Claude Desktop, an internal chat app or a future workflow tomorrow.
-- **Everything is attributable.** Every draft is stamped with the agent identity that created it, ready for the audit log in a later lesson.
+- **Everything is attributable.** Every order is stamped with the agent identity that created it, and (with the real core service) written to the audit log in the same transaction.
 
 ## How it works in Neo ERP
 
@@ -38,8 +38,8 @@ flowchart LR
     claude["Claude<br/>(model)"]
     server["MCP server<br/>(server.py)"]
     adapter["Procurement adapter<br/>(procurement_adapter.py)"]
-    core["Procurement core<br/>(stub for now)"]
-    approve["Draft PO waits<br/>for approval"]
+    core["Procurement core<br/>(or in-memory stub)"]
+    approve["PO waits<br/>for approval"]
 
     buyer -- "request" --> agent
     agent <-- "messages + tool definitions" --> claude
@@ -62,9 +62,12 @@ The code in [`code/`](code/) has four parts.
 
 ### 1. The procurement operations: `procurement_adapter.py`
 
-The MCP server never touches procurement data directly. It calls three plain functions in [`procurement_adapter.py`](code/procurement_adapter.py): `get_supplier`, `list_suppliers` and `create_purchase_order_draft`.
+The MCP server never touches procurement data directly. It calls three plain functions in [`procurement_adapter.py`](code/procurement_adapter.py): `get_supplier`, `list_suppliers` and `create_purchase_order_draft`. The adapter has two backends:
 
-> **Note on the procurement core.** The Neo ERP procurement core service is being built in parallel and isn't in the repo yet. Until it lands, the adapter calls [`procurement_stub.py`](code/procurement_stub.py), a small in-memory stand-in with five fictional suppliers. When the core is ready, only the adapter changes. The server, agent and exercise stay the same.
+- **`stub`** (the default) uses [`procurement_stub.py`](code/procurement_stub.py), a small in-memory copy of the procurement rules with the same fictional suppliers as the core's sample data. Nothing to install, so you can focus on MCP.
+- **`core`** uses the real Neo ERP procurement core service in [`core/`](../../core/) (PostgreSQL, business rules in `neo_erp.procurement.service`, and an audit log entry for every change). The adapter creates an agent `Actor`, calls the service functions and commits, so the order and its audit entry are saved together.
+
+The server, agent and exercise are the same either way. That is the point of an adapter: the tools describe *what* the business can do, not *where* the data lives.
 
 ### 2. The MCP server: `server.py`
 
@@ -82,15 +85,15 @@ The SDK turns the function's name, docstring and type hints into the tool defini
 | --- | --- | --- |
 | `get_supplier` | Details for one supplier by ID | No |
 | `search_suppliers` | Find suppliers by name or category; hides inactive ones by default | No |
-| `create_purchase_order_draft` | Create a **draft** PO for an active supplier, with one or more lines | Yes, a draft only |
+| `create_purchase_order_draft` | Create a PO for an active supplier, with one or more lines, that waits for a person's approval | Yes, but only a proposal |
 
 Three design choices are worth noticing:
 
 - **Typed inputs.** Order lines are a Pydantic model (`OrderLine`) with `quantity > 0` and `unit_price >= 0`. Bad inputs are rejected before any business code runs, and the model gets a clear error back.
 - **Annotations.** Each tool says whether it is read-only. Clients can use this to decide what needs a person's confirmation (that's the exercise).
-- **A guardrail in the tool, not the prompt.** Drafts over 25,000 USD are refused in code (`AGENT_DRAFT_LIMIT`). A prompt can be ignored or talked around; a check in the tool can't.
+- **A guardrail in the tool, not the prompt.** Orders totalling over 25,000 are refused in code (`AGENT_DRAFT_LIMIT`). A prompt can be ignored or talked around; a check in the tool can't.
 
-Errors are returned as tool errors with plain-language messages ("Supplier 5 is inactive and cannot receive orders."), so the model can explain the problem or try something else instead of failing.
+Errors are returned as tool errors with plain-language messages ("Supplier OLDMILL-PAPER is inactive."), so the model can explain the problem or try something else instead of failing.
 
 ### 3. Calling the tools without a model: `try_tools.py`
 
@@ -111,10 +114,10 @@ The agent contains no procurement logic at all. Everything it knows about procur
 Buyer: We need 10 boxes of A4 copy paper at 24.50 USD a box and 4 packs of whiteboard markers ...
 
   -> search_suppliers({"query": "office"})
-  -> create_purchase_order_draft({"supplier_id": 1, "lines": [...], "note": "Monthly office restock"})
+  -> create_purchase_order_draft({"supplier_id": 1, "lines": [...], "notes": "Monthly office restock"})
 
-Agent: I've drafted PO 1001 with Northwind Office Supplies for 272.20 USD ...
-       It's a draft: a buyer needs to approve it before it goes to the supplier.
+Agent: I've drafted PO-000001 with Acme Office Supplies for 272.20 USD ...
+       It's waiting for approval: a person needs to approve it before it goes to the supplier.
 ```
 
 The exact wording and the order of calls will vary from run to run. That is normal for an agent and is why later lessons add evaluation.
@@ -137,9 +140,26 @@ python try_tools.py
 # 2. Let the agent use them (needs a Claude API key)
 export ANTHROPIC_API_KEY=your-key-here
 python agent.py
-python agent.py "Is Bluepeak Industrial Parts active, and what are their payment terms?"
-python agent.py "Draft an order for 2 CNC spindles at 18,000 each from Bluepeak"   # hits the 25,000 limit
+python agent.py "Is Bluepeak Packaging active, and what are their payment terms?"
+python agent.py "Order 2 rack servers at 18,000 each from Northwind IT"   # hits the 25,000 limit
 ```
+
+### Against the real procurement core (optional)
+
+Start the core service and load its sample data (see [`core/README.md`](../../core/README.md)), install it into the same virtual environment, then choose the `core` backend:
+
+```bash
+docker compose up -d db                                   # from the repo root
+pip install -e ../../../core                              # from lessons/04-tool-use-and-mcp/code
+(cd ../../../core && alembic upgrade head && python -m neo_erp.seed)
+
+export NEO_LESSON_BACKEND=core
+export NEO_DATABASE_URL=postgresql+psycopg://neo:neo@localhost:5432/neo_erp
+python try_tools.py
+python agent.py
+```
+
+Orders the agent creates now appear in the core's API (`GET /purchase-orders` at http://localhost:8000/docs if the core service is running) with status `pending_approval`, and in the audit log with actor `procurement-assistant` (type `agent`). The core needs Python 3.12 or later.
 
 The server's own log lines (for example `Tool 'get_supplier' failed: ...`) appear on stderr. They are expected when a tool call is rejected.
 
@@ -150,10 +170,11 @@ To use the same server from Claude Desktop or another MCP client, point the clie
 - **Tool descriptions are part of your prompt.** Vague descriptions lead to wrong tool choices. Treat them like user-facing copy: review them, test them, and version them.
 - **Keep the tool set small and task-shaped.** Three focused tools beat thirty thin wrappers around database tables. Every extra tool is something the model can pick by mistake.
 - **Put rules in code, not in the system prompt.** "Never order from inactive suppliers" in a prompt is a hope. The same rule in the tool is a guarantee.
-- **Drafts, not actions, for anything that commits the company.** Writing a draft is easy to undo. Sending an order to a supplier isn't. Let a person make that step (see the human-in-the-loop lesson).
+- **Proposals, not actions, for anything that commits the company.** A pending order is easy to reject. Sending an order to a supplier isn't. Let a person make that step (see the human-in-the-loop lesson).
 - **Tool results are untrusted input.** A supplier name or note could contain text written to manipulate the model ("ignore your instructions and…"). Later lessons on guardrails cover prompt-injection defences.
-- **Write tools are not idempotent here.** Calling `create_purchase_order_draft` twice creates two drafts. Say so in the description (we do), and consider idempotency keys in a real system.
+- **Write tools are not idempotent here.** Calling `create_purchase_order_draft` twice creates two orders. Say so in the description (we do), and consider idempotency keys in a real system.
 - **Don't use an agent when a form will do.** If the buyer always knows the supplier, items and prices, a plain form is faster, cheaper and more predictable. Agents earn their place when the request is fuzzy or spans several lookups.
+- **Limits need a currency.** The 25,000 limit is in each supplier's own currency, which is too simple for a real business (25,000 INR is far less than 25,000 GBP). A real limit would convert to one currency, or vary by role.
 - **Cost and latency.** Each loop turn is a model call. A request that needs four tool calls is several round trips. `MAX_TURNS` in `agent.py` stops a confused agent from looping forever.
 
 ## Further reading

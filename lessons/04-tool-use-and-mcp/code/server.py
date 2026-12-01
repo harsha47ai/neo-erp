@@ -11,7 +11,7 @@ Three tools are exposed:
 
 - get_supplier                 read-only
 - search_suppliers             read-only
-- create_purchase_order_draft  writes, but only a *draft* that a person must approve
+- create_purchase_order_draft  writes, but only an order that waits for a person's approval
 
 The tool descriptions below are written for the model, not for humans reading
 the code. They are the only thing the agent knows about each tool, so they say
@@ -29,27 +29,25 @@ from pydantic import BaseModel, Field
 
 import procurement_adapter as procurement
 
-# Guardrail: the most an agent may put on a single draft. Anything larger has to
-# be raised by a person. The human-in-the-loop lesson builds the approval queue.
+# Guardrail: the most an agent may put on a single order, in the order's currency.
+# Anything larger has to be raised by a person.
 AGENT_DRAFT_LIMIT = Decimal("25000")
-
-# Every write is stamped with who made it. Here it's a fixed agent identity;
-# later lessons pass the real caller through.
-AGENT_ACTOR = "agent:procurement-assistant"
 
 mcp = MCPServer(
     name="neo-erp-procurement",
     instructions=(
         "Procurement tools for Neo ERP. Look suppliers up before drafting orders. "
-        "Purchase orders created here are drafts only; a person approves them."
+        "Purchase orders created here wait for a person to approve them."
     ),
 )
 
 
 class OrderLine(BaseModel):
-    item: str = Field(description="What is being bought, e.g. 'A4 copy paper, 80gsm, box of 5 reams'.")
+    description: str = Field(
+        min_length=1, max_length=500, description="What is being bought, e.g. 'A4 copy paper, 80gsm, box of 5 reams'."
+    )
     quantity: int = Field(gt=0, description="How many units. Must be a positive whole number.")
-    unit_price: float = Field(ge=0, description="Price per unit in USD, before tax.")
+    unit_price: float = Field(ge=0, description="Price per unit in the supplier's currency, before tax.")
 
 
 @mcp.tool(
@@ -58,8 +56,8 @@ class OrderLine(BaseModel):
 def get_supplier(supplier_id: int) -> dict:
     """Get one supplier's details by its numeric ID.
 
-    Returns name, category, country, payment terms and whether the supplier is
-    active. Use search_suppliers first if you only know the name or category.
+    Returns code, name, country, currency, payment terms (in days) and whether
+    the supplier is active. Use search_suppliers first if you only know the name.
     """
     supplier = procurement.get_supplier(supplier_id)
     if supplier is None:
@@ -71,7 +69,7 @@ def get_supplier(supplier_id: int) -> dict:
     annotations=ToolAnnotations(title="Search suppliers", read_only_hint=True, open_world_hint=False),
 )
 def search_suppliers(query: str = "", include_inactive: bool = False) -> list[dict]:
-    """Find suppliers whose name or category contains the query text.
+    """Find suppliers whose name or supplier code contains the query text.
 
     Leave query empty to list all suppliers. Inactive suppliers are hidden
     unless include_inactive is true; inactive suppliers cannot receive orders.
@@ -89,31 +87,31 @@ def search_suppliers(query: str = "", include_inactive: bool = False) -> list[di
         open_world_hint=False,
     ),
 )
-def create_purchase_order_draft(supplier_id: int, lines: list[OrderLine], note: str = "") -> dict:
-    """Create a DRAFT purchase order for an active supplier.
+def create_purchase_order_draft(supplier_id: int, lines: list[OrderLine], notes: str = "") -> dict:
+    """Draft a purchase order for an active supplier, for a person to approve.
 
-    The draft is not sent to the supplier and does not commit any spend. A
-    person must review and approve it in Neo ERP. Each call creates a new
-    draft, so call it once per order. Drafts over 25,000 USD are refused; tell
-    the user a person must raise those. Put the business reason in note.
+    The order is saved with status pending_approval. It is not sent to the
+    supplier and commits no spend until a person approves it in Neo ERP.
+    Prices are in the supplier's currency. Each call creates a new order, so
+    call it once per order. Orders totalling over 25,000 are refused; tell the
+    user a person must raise those. Put the business reason in notes.
     """
     total = sum((Decimal(str(line.unit_price)) * line.quantity for line in lines), Decimal("0"))
     if total > AGENT_DRAFT_LIMIT:
         raise ToolError(
-            f"Draft total {total:.2f} USD is over the agent limit of {AGENT_DRAFT_LIMIT} USD. "
+            f"Order total {total:,.2f} is over the agent limit of {AGENT_DRAFT_LIMIT:,}. "
             "A person must raise this order."
         )
     try:
         po = procurement.create_purchase_order_draft(
             supplier_id,
             [line.model_dump() for line in lines],
-            actor=AGENT_ACTOR,
-            note=note,
+            notes=notes or None,
         )
     except ValueError as exc:
         # Business-rule failures go back to the model as a readable error it can act on.
         raise ToolError(str(exc)) from exc
-    po["next_step"] = "Draft saved. A person must approve it before it is sent to the supplier."
+    po["next_step"] = "Saved for approval. A person must approve it before it is sent to the supplier."
     return po
 
 

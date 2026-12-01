@@ -1,128 +1,89 @@
 """A tiny in-memory stand-in for the Neo ERP procurement core.
 
-This file exists only so lesson 04 runs on its own. When the real procurement
-core service lands, `procurement_adapter.py` switches to it and this file can
-be deleted. The data is fictional.
+It exists so lesson 04 runs with nothing but Python: no database, no Docker.
+It copies the core's rules that matter for this lesson (inactive suppliers
+can't receive orders, an agent's order waits for a person's approval) and
+returns records in the same shape as the core's read schemas. The data is
+fictional and matches the core's seed data, plus one inactive supplier.
+
+To run the lesson against the real core service instead, see
+`procurement_adapter.py`.
 """
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
+
+CENT = Decimal("0.01")
 
 
-@dataclass
-class Supplier:
-    id: int
-    name: str
-    category: str
-    country: str
-    payment_terms: str
-    active: bool = True
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
-@dataclass
-class PurchaseOrderLine:
-    item: str
-    quantity: int
-    unit_price: Decimal
-
-    @property
-    def total(self) -> Decimal:
-        return self.unit_price * self.quantity
+def _supplier(id, code, name, country, currency, terms, active=True) -> dict:
+    return {
+        "id": id, "code": code, "name": name, "country": country, "currency": currency,
+        "payment_terms_days": terms, "is_active": active,
+    }
 
 
-@dataclass
-class PurchaseOrder:
-    id: int
-    supplier_id: int
-    lines: list[PurchaseOrderLine]
-    status: str
-    created_by: str
-    created_at: str
-    note: str = ""
-    currency: str = "USD"
-
-    @property
-    def total(self) -> Decimal:
-        return sum((line.total for line in self.lines), Decimal("0"))
-
-
-SUPPLIERS: dict[int, Supplier] = {
-    s.id: s
+SUPPLIERS: dict[int, dict] = {
+    s["id"]: s
     for s in [
-        Supplier(1, "Northwind Office Supplies", "office supplies", "US", "Net 30"),
-        Supplier(2, "Bluepeak Industrial Parts", "machine parts", "DE", "Net 45"),
-        Supplier(3, "Greenleaf Packaging Co.", "packaging", "IN", "Net 30"),
-        Supplier(4, "Harbor Lane IT Services", "IT hardware", "GB", "Net 15"),
-        Supplier(5, "Old Mill Paper Traders", "office supplies", "US", "Net 60", active=False),
+        _supplier(1, "ACME-OFFICE", "Acme Office Supplies", "US", "USD", 30),
+        _supplier(2, "NORTHWIND-IT", "Northwind IT Hardware", "GB", "GBP", 45),
+        _supplier(3, "BLUEPEAK-PKG", "Bluepeak Packaging", "DE", "EUR", 30),
+        _supplier(4, "SUNRISE-CLEAN", "Sunrise Cleaning Services", "IN", "INR", 15),
+        _supplier(5, "OLDMILL-PAPER", "Old Mill Paper Traders", "US", "USD", 60, active=False),
     ]
 }
 
-PURCHASE_ORDERS: dict[int, PurchaseOrder] = {}
-_next_po_id = 1001
+PURCHASE_ORDERS: dict[int, dict] = {}
+_next_po_id = 1
 
 
-def get_supplier(supplier_id: int) -> Supplier | None:
-    return SUPPLIERS.get(supplier_id)
+def get_supplier(supplier_id: int) -> dict | None:
+    supplier = SUPPLIERS.get(supplier_id)
+    return dict(supplier) if supplier else None
 
 
-def list_suppliers(*, active_only: bool = True, search: str | None = None, limit: int = 50) -> list[Supplier]:
-    results = [s for s in SUPPLIERS.values() if s.active or not active_only]
+def list_suppliers(*, active_only: bool = True, search: str | None = None, limit: int = 50) -> list[dict]:
+    results = [s for s in SUPPLIERS.values() if s["is_active"] or not active_only]
     if search:
         needle = search.lower()
-        results = [s for s in results if needle in s.name.lower() or needle in s.category.lower()]
-    return results[:limit]
+        results = [s for s in results if needle in s["name"].lower() or needle in s["code"].lower()]
+    return [dict(s) for s in sorted(results, key=lambda s: s["name"])[:limit]]
 
 
-def create_purchase_order_draft(
-    supplier_id: int, lines: list[dict], *, actor: str, note: str = ""
-) -> PurchaseOrder:
-    """Create a purchase order in `draft` status. Drafts never commit spend."""
+def create_purchase_order_draft(supplier_id: int, lines: list[dict], *, actor_id: str, notes: str | None) -> dict:
+    """Create an agent's purchase order. Like the core, it waits for a person's approval."""
     global _next_po_id
     supplier = SUPPLIERS.get(supplier_id)
     if supplier is None:
-        raise ValueError(f"Supplier {supplier_id} does not exist.")
-    if not supplier.active:
-        raise ValueError(f"Supplier {supplier_id} ({supplier.name}) is inactive and cannot receive orders.")
+        raise ValueError(f"Supplier {supplier_id} not found.")
+    if not supplier["is_active"]:
+        raise ValueError(f"Supplier {supplier['code']} is inactive.")
     if not lines:
         raise ValueError("A purchase order needs at least one line.")
 
-    parsed = []
-    for line in lines:
-        quantity = int(line["quantity"])
-        unit_price = Decimal(str(line["unit_price"]))
-        if quantity <= 0:
-            raise ValueError(f"Quantity must be positive (got {quantity} for {line['item']!r}).")
-        if unit_price < 0:
-            raise ValueError(f"Unit price cannot be negative (got {unit_price} for {line['item']!r}).")
-        parsed.append(PurchaseOrderLine(str(line["item"]), quantity, unit_price))
+    built, total = [], Decimal("0")
+    for line_no, line in enumerate(lines, start=1):
+        quantity, unit_price = Decimal(str(line["quantity"])), Decimal(str(line["unit_price"]))
+        line_total = (quantity * unit_price).quantize(CENT, rounding=ROUND_HALF_UP)
+        total += line_total
+        built.append({
+            "line_no": line_no, "description": line["description"],
+            "quantity": str(quantity), "unit_price": str(unit_price.quantize(CENT)), "line_total": str(line_total),
+        })
 
-    po = PurchaseOrder(
-        id=_next_po_id,
-        supplier_id=supplier_id,
-        lines=parsed,
-        status="draft",
-        created_by=actor,
-        created_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        note=note,
-    )
-    PURCHASE_ORDERS[po.id] = po
-    _next_po_id += 1
-    return po
-
-
-def money(amount: Decimal) -> str:
-    return f"{amount:.2f}"
-
-
-def to_dict(obj) -> dict:
-    """Plain-dict view of a stub record, with decimals as strings."""
-    data = asdict(obj)
-    if isinstance(obj, PurchaseOrder):
-        data["total"] = money(obj.total)
-        for line, src in zip(data["lines"], obj.lines):
-            line["unit_price"] = money(src.unit_price)
-            line["total"] = money(src.total)
-    return data
+    po_id, _next_po_id = _next_po_id, _next_po_id + 1
+    po = {
+        "id": po_id, "number": f"PO-{po_id:06d}", "supplier_id": supplier_id,
+        "status": "pending_approval", "currency": supplier["currency"], "notes": notes,
+        "total_amount": str(total), "created_by_id": actor_id, "created_by_type": "agent",
+        "created_at": _now(), "lines": built,
+    }
+    PURCHASE_ORDERS[po_id] = po
+    return dict(po)

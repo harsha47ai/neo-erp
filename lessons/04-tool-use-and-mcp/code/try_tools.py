@@ -10,13 +10,18 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import sys
 from pathlib import Path
 
 from mcp import ClientSession
 from mcp.client.stdio import StdioServerParameters, stdio_client
 
-SERVER = StdioServerParameters(command=sys.executable, args=[str(Path(__file__).with_name("server.py"))])
+# The server is a child process; pass our environment on so NEO_LESSON_BACKEND and
+# NEO_DATABASE_URL reach it.
+SERVER = StdioServerParameters(
+    command=sys.executable, args=[str(Path(__file__).with_name("server.py"))], env=dict(os.environ)
+)
 
 
 def show(result) -> None:
@@ -44,13 +49,13 @@ async def main() -> None:
                     "create_purchase_order_draft",
                     {
                         "supplier_id": 1,
-                        "lines": [{"item": "A4 copy paper, box of 5 reams", "quantity": 10, "unit_price": 24.50}],
-                        "note": "Monthly office restock",
+                        "lines": [{"description": "A4 copy paper, box of 5 reams", "quantity": 10, "unit_price": 24.50}],
+                        "notes": "Monthly office restock",
                     },
                 ),
                 (  # over the agent limit: refused by the guardrail in server.py
                     "create_purchase_order_draft",
-                    {"supplier_id": 2, "lines": [{"item": "CNC spindle", "quantity": 2, "unit_price": 18000}]},
+                    {"supplier_id": 2, "lines": [{"description": "Rack server", "quantity": 2, "unit_price": 18000}]},
                 ),
             ]
             for name, args in calls:

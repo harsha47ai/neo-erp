@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -34,15 +35,19 @@ SYSTEM_PROMPT = """You are a procurement assistant inside Neo ERP, working for a
 Use the tools to look up suppliers and to prepare purchase order drafts.
 Check the supplier exists and is active before drafting an order.
 If a request is missing something you need (supplier, quantity or price), ask the buyer instead of guessing.
-Purchase orders you create are drafts that a person approves. Say so when you report back.
-Keep your final answer short: what you did, the draft number and total, and anything the buyer must do next."""
+Purchase orders you create wait for a person to approve them. Say so when you report back.
+Keep your final answer short: what you did, the order number and total, and anything the buyer must do next."""
 
 EXAMPLE_REQUEST = (
     "We need 10 boxes of A4 copy paper at 24.50 USD a box and 4 packs of whiteboard markers "
     "at 6.80 a pack from our usual office supplies vendor. Please draft the PO for the monthly restock."
 )
 
-SERVER = StdioServerParameters(command=sys.executable, args=[str(Path(__file__).with_name("server.py"))])
+# The server is a child process; pass our environment on so NEO_LESSON_BACKEND and
+# NEO_DATABASE_URL reach it.
+SERVER = StdioServerParameters(
+    command=sys.executable, args=[str(Path(__file__).with_name("server.py"))], env=dict(os.environ)
+)
 
 
 def to_claude_tool(tool) -> dict:
