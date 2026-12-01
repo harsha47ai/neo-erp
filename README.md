@@ -2,7 +2,7 @@
 
 An agentic-first, open-source ERP, built in public to teach enterprise AI one module at a time.
 
-> Status: early — structure and guides first. There is no runnable code yet. The folders, guides and architecture below show where the project is heading.
+> Status: early. The first runnable piece is the [core service](core/README.md): procurement (suppliers and purchase orders) with an append-only audit log, started with `docker compose up --build`.
 
 ## What Neo ERP is
 
@@ -84,15 +84,16 @@ A blank copy lives in [lessons/_template/](lessons/_template/). See [lessons/REA
 ## Repo layout
 
 ```
+core/          core ERP service (FastAPI + PostgreSQL): procurement and the audit log
 docs/          learning path and architecture
 lessons/       one folder per lesson, plus a template
-modules/       ERP modules (placeholders for now)
+modules/       ERP module overview and placeholders
 ```
 
 ## Roadmap
 
-1. **Foundations** — repo structure, learning path, architecture, lesson template. *(now)*
-2. **Core skeleton** — shared data model, one core service (procurement or finance), audit log.
+1. **Foundations** — repo structure, learning path, architecture, lesson template. *(done)*
+2. **Core skeleton** — shared data model, one core service (procurement), audit log. *(now: [core/](core/README.md))*
 3. **First agent** — a single agent using the core service through MCP tools, with human approval.
 4. **Documents and RAG** — searching company documents to ground agent answers.
 5. **More modules** — inventory, sales and CRM, supply chain and trade, HR, compliance.

@@ -123,6 +123,6 @@ A buyer asks: "Reorder the items that will run out next week."
 
 ## Open questions
 
-- Monorepo per module or one service with modules to start? (Leaning towards one service with clear module boundaries.)
+- Monorepo per module or one service with modules to start? (Started as one service with clear module boundaries: see [core/](../core/README.md).)
 - Which evaluation framework to use for agent tests.
-- How to package a one-command local setup (proposed: Docker Compose).
+- ~~How to package a one-command local setup~~ Docker Compose: `docker compose up --build` from the repo root.
