@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
 from neo_erp import audit_api
+from neo_erp.approvals import api as approvals_api
 from neo_erp.api_deps import SessionDep
 from neo_erp.common.errors import Conflict, DomainError, Forbidden, InvalidTransition, NotFound
 from neo_erp.common.request_context import request_id_var
@@ -52,4 +53,5 @@ def health(session: SessionDep) -> dict[str, str]:
 
 
 app.include_router(procurement_api.router)
+app.include_router(approvals_api.router)
 app.include_router(audit_api.router)

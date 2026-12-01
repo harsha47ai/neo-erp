@@ -3,7 +3,8 @@ from logging.config import fileConfig
 from alembic import context
 from sqlalchemy import engine_from_config, pool
 
-import neo_erp.common.audit  # noqa: F401  (register models)
+import neo_erp.approvals.models  # noqa: F401  (register models)
+import neo_erp.common.audit  # noqa: F401
 import neo_erp.procurement.models  # noqa: F401
 from neo_erp.common.db import Base
 from neo_erp.config import get_settings

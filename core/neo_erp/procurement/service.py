@@ -22,6 +22,8 @@ from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
+from neo_erp.approvals import queue
+from neo_erp.approvals.models import ApprovalStatus
 from neo_erp.common import audit
 from neo_erp.common.actor import Actor
 from neo_erp.common.errors import Conflict, Forbidden, InvalidTransition, NotFound
@@ -189,6 +191,31 @@ def _snapshot(po: PurchaseOrder) -> dict:
     return PurchaseOrderRead.model_validate(po).model_dump(mode="json")
 
 
+ENTITY = "purchase_order"
+
+# When an order leaves pending_approval, its approval request closes with this outcome.
+_QUEUE_OUTCOME = {
+    S.APPROVED: ApprovalStatus.APPROVED,
+    S.REJECTED: ApprovalStatus.REJECTED,
+    S.CANCELLED: ApprovalStatus.WITHDRAWN,
+}
+
+
+def _queue_summary(po: PurchaseOrder) -> str:
+    supplier = po.supplier
+    n = len(po.lines)
+    return (
+        f"{po.number} to {supplier.name} ({supplier.code}): "
+        f"{n} line{'s' if n != 1 else ''}, {po.currency} {po.total_amount}"
+    )
+
+
+def _open_approval(session: Session, po: PurchaseOrder, actor: Actor) -> None:
+    queue.open_request(
+        session, entity_type=ENTITY, entity_id=po.id, summary=_queue_summary(po), actor=actor
+    )
+
+
 def create_purchase_order_draft(
     session: Session, data: PurchaseOrderCreate, actor: Actor
 ) -> PurchaseOrder:
@@ -228,6 +255,8 @@ def create_purchase_order_draft(
         inputs=data,
         outputs=_snapshot(po),
     )
+    if status is S.PENDING_APPROVAL:
+        _open_approval(session, po, actor)
     return po
 
 
@@ -261,6 +290,11 @@ def update_purchase_order(
         inputs=data.model_dump(mode="json", exclude_unset=True),
         outputs={"before": before, "after": _snapshot(po)},
     )
+    if S(po.status) is S.PENDING_APPROVAL:
+        pending = queue.find_pending(session, ENTITY, po.id)
+        if pending is not None:  # keep the queue's one-line summary in step with the order
+            pending.summary = _queue_summary(po)
+            session.flush()
     return po
 
 
@@ -294,6 +328,13 @@ def _transition(
         outputs={"from_status": current.value, "to_status": to.value},
         reason=reason,
     )
+    if to is S.PENDING_APPROVAL:
+        _open_approval(session, po, actor)
+    elif current is S.PENDING_APPROVAL and to in _QUEUE_OUTCOME:
+        queue.close_request(
+            session, entity_type=ENTITY, entity_id=po.id,
+            status=_QUEUE_OUTCOME[to], actor=actor, reason=reason,
+        )
     return po
 
 
