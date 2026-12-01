@@ -10,7 +10,7 @@ pip install -r requirements.txt
 cp .env.example .env              # leave ANTHROPIC_API_KEY empty for mock mode
 python -m neo_erp.seed
 python -m pytest
-uvicorn neo_erp.main:app --reload # http://localhost:8000/docs
+uvicorn neo_erp.main:app --reload # http://localhost:8000 (the order desk page) and /docs (the API)
 ```
 
 Or with `make`: `make install`, `make test`, `make run-mock`, `make run`, `make docker`.
@@ -26,6 +26,7 @@ neo_erp/
   seed.py              sample customers, products and 30 days of sales
   logging_config.py    JSON logs
   main.py              FastAPI app and error handling
+  web/                 a one-page front end at /ui/ (plain HTML, CSS, JS; no build step)
   services/            business rules (no AI)
     inventory.py       products, stock, availability, sales pace, reorders
     sales.py           customers, orders, confirm (all-or-nothing)
@@ -50,6 +51,19 @@ tests/
   test_api.py
   test_llm_adapters.py
 ```
+
+## The front end
+
+Open http://localhost:8000 once the app is running (with Docker too, after `docker compose up --build`). One page walks through the whole idea:
+
+1. **Ask the agent** a question in plain words, or pick an example.
+2. **What the agent did**: its answer, the limits it used, what it was allowed to touch, and every step it took. Click a step to see its exact input and output.
+3. **Waiting for a person**: the drafts the agent made. Only a person can approve or reject them, and the decision is added to the run's steps.
+4. **Stock**: the business data the agent works on, so you can watch it change after an approval.
+
+"Acting as" in the top bar is the name recorded on approvals. Try typing `agent:test` there and approving: the API refuses, because agents can never approve.
+
+It is styled with Tradeneo Style Guide 3: blue is something a person does, orange is the agent, and green, amber and red are verdicts.
 
 ## Main endpoints
 
