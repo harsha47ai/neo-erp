@@ -2,7 +2,7 @@
 
 An agentic-first, open-source ERP, built in public to teach enterprise AI one module at a time.
 
-> Status: early — structure and guides first. There is no runnable code yet. The folders, guides and architecture below show where the project is heading.
+> Status: early. The first runnable lesson is live: [lesson 01, creating production-grade agents](lessons/01-production-grade-agents/), a small sales and inventory app with an order desk agent. The rest of the folders, guides and architecture show where the project is heading.
 
 ## What Neo ERP is
 
@@ -38,6 +38,12 @@ The aim is to show what an ERP looks like when agents are first-class users, not
 The course is organised into 12 parts, from strategy and use cases through agents, capabilities, architecture, data, delivery, governance and adoption. Each part maps to something built or documented in Neo ERP.
 
 See [docs/learning-path.md](docs/learning-path.md) for the full map.
+
+## Lessons
+
+| # | Lesson | Part | Module | What you build |
+| --- | --- | --- | --- | --- |
+| 01 | [Creating production-grade agents](lessons/01-production-grade-agents/) | 4 — Agentic AI | Sales and inventory | A FastAPI sales and inventory app and an order desk agent with scoped tools, run limits, human approvals, an audit trail, cost tracking and offline tests |
 
 ## Planned modules
 
@@ -85,15 +91,15 @@ A blank copy lives in [lessons/_template/](lessons/_template/). See [lessons/REA
 
 ```
 docs/          learning path and architecture
-lessons/       one folder per lesson, plus a template
+lessons/       one folder per lesson, plus a template (lesson 01 has runnable code)
 modules/       ERP modules (placeholders for now)
 ```
 
 ## Roadmap
 
-1. **Foundations** — repo structure, learning path, architecture, lesson template. *(now)*
-2. **Core skeleton** — shared data model, one core service (procurement or finance), audit log.
-3. **First agent** — a single agent using the core service through MCP tools, with human approval.
+1. **Foundations** — repo structure, learning path, architecture, lesson template. *(done)*
+2. **First agent** — [lesson 01](lessons/01-production-grade-agents/): a sales and inventory core service with an order desk agent, human approval, audit trail and limits. *(now)*
+3. **Core skeleton** — shared data model across modules, one more core service (procurement or finance), and exposing tools through MCP.
 4. **Documents and RAG** — searching company documents to ground agent answers.
 5. **More modules** — inventory, sales and CRM, supply chain and trade, HR, compliance.
 6. **Operations** — evaluation, monitoring, guardrails and deployment guides.

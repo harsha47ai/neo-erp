@@ -1,0 +1,15 @@
+services:
+  api:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      # Leave ANTHROPIC_API_KEY empty to run in mock mode.
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      NEO_ERP_LLM_PROVIDER: ${NEO_ERP_LLM_PROVIDER:-auto}
+      NEO_ERP_MODEL: ${NEO_ERP_MODEL:-claude-sonnet-5-5}
+    volumes:
+      - neo-erp-data:/data
+
+volumes:
+  neo-erp-data:
