@@ -130,21 +130,110 @@ async function loadStock() {
     </tr>`).join("")}</tbody></table>`;
 }
 
-// ---------------------------------------------------------------- past runs
-async function loadRuns() {
-  const runs = await api("/agent/runs?limit=10");
-  $("runs").innerHTML = runs.length
-    ? `<table class="dt"><tbody>${runs.map((r) => `<tr class="link" data-run="${esc(r.id)}">
-        <td>${esc(r.request)}</td><td>${badge(r.status, RUN_STATUS[r.status])}</td>
-        <td class="r second">${esc(when(r.started_at))}</td>
-      </tr>`).join("")}</tbody></table>`
-    : `<p class="empty">No runs yet.</p>`;
+// ---------------------------------------------------------------- tables from the sidebar
+// Each table is one API call and a list of columns: [heading, how to show a row, "r" right-aligns, "w" lets text wrap].
+const money = (cents) => "$" + (cents / 100).toFixed(2);
+const TABLES = {
+  products: {
+    title: "Products and stock",
+    intro: "Every product, how many are on hand, and when it should be reordered.",
+    path: "/products",
+    columns: [
+      ["SKU", (p) => `<b>${esc(p.sku)}</b>`],
+      ["Name", (p) => esc(p.name)],
+      ["Price", (p) => money(p.unit_price_cents), "r"],
+      ["On hand", (p) => p.on_hand, "r"],
+      ["Reorder point", (p) => p.reorder_point, "r"],
+      ["Reorder qty", (p) => p.reorder_qty, "r"],
+      ["Lead time", (p) => `${p.lead_time_days} days`, "r"],
+      ["", (p) => (p.on_hand <= p.reorder_point ? badge("Low", "watch") : "")],
+    ],
+  },
+  customers: {
+    title: "Customers",
+    intro: "The customers the agent can draft orders for.",
+    path: "/customers",
+    columns: [
+      ["Code", (c) => `<b>${esc(c.code)}</b>`],
+      ["Name", (c) => esc(c.name)],
+    ],
+  },
+  orders: {
+    title: "Sales orders",
+    intro: "Drafts come from the agent or a person. A draft only takes stock once a person confirms it.",
+    path: "/sales-orders",
+    columns: [
+      ["Order", (o) => `<b>${esc(o.reference)}</b>`],
+      ["Customer", (o) => esc(o.customer.name)],
+      ["Items", (o) => o.lines.map((l) => `${l.quantity} × ${esc(l.sku)}`).join(", "), "w"],
+      ["Total", (o) => money(o.total_cents), "r"],
+      ["Created by", (o) => actor(o.created_by)],
+      ["Status", (o) => badge(o.status, { confirmed: "ok" }[o.status])],
+    ],
+  },
+  approvals: {
+    title: "Approvals",
+    intro: "Every approval the agent asked for, and who decided it. Decide waiting ones under “Waiting for a person”.",
+    path: "/approvals",
+    columns: [
+      ["#", (a) => a.id, "r"],
+      ["Request", (a) => esc(a.summary), "w"],
+      ["Asked by", (a) => actor(a.requested_by)],
+      ["Status", (a) => badge(a.status === "pending" ? "waiting" : a.status, { pending: "watch", approved: "ok" }[a.status])],
+      ["Decided by", (a) => actor(a.decided_by) || "—"],
+      ["Note", (a) => esc(a.decision_note) || "—", "w"],
+    ],
+  },
+  runs: {
+    title: "Agent runs",
+    intro: "Every request to the agent, what it cost, and how it ended. Click a run to see its steps.",
+    path: "/agent/runs?limit=100",
+    link: (r) => r.id,
+    columns: [
+      ["Request", (r) => esc(r.request), "w"],
+      ["Asked by", (r) => actor(r.requested_by)],
+      ["Status", (r) => badge(r.status, RUN_STATUS[r.status])],
+      ["Tool calls", (r) => r.tool_calls, "r"],
+      ["Tokens", (r) => r.input_tokens + r.output_tokens, "r"],
+      ["Cost", (r) => "$" + r.estimated_cost_usd.toFixed(4), "r"],
+      ["Started", (r) => esc(when(r.started_at)), "r"],
+    ],
+  },
+};
+
+async function showTable(name) {
+  const t = TABLES[name];
+  $("t-title").textContent = t.title;
+  $("t-intro").textContent = t.intro;
+  const rows = await api(t.path);
+  const cell = (c, row) => `<td class="${c[2] || ""}">${c[1](row)}</td>`;
+  $("t-body").innerHTML = rows.length
+    ? `<table class="dt"><thead><tr>${t.columns.map((c) => `<th class="${c[2] || ""}">${c[0]}</th>`).join("")}</tr></thead>
+       <tbody>${rows.map((row) => `<tr ${t.link ? `class="link" data-run="${esc(t.link(row))}"` : ""}>${t.columns.map((c) => cell(c, row)).join("")}</tr>`).join("")}</tbody></table>`
+    : `<p class="empty">Nothing here yet. Ask the agent something on the right.</p>`;
 }
 
-$("runs").onclick = async (e) => {
+// Clicking a run in the table shows its steps in the agent panel.
+$("t-body").onclick = async (e) => {
   const row = e.target.closest("[data-run]");
-  if (row) showRun(await api(`/agent/runs/${row.dataset.run}`));
+  if (!row) return;
+  showRun(await api(`/agent/runs/${row.dataset.run}`));
+  $("run").scrollIntoView({ block: "nearest" });
 };
+
+// The sidebar links set the address (#products, #orders ...); this shows the matching view.
+async function route() {
+  const name = location.hash.slice(1) || "home";
+  const isTable = name in TABLES;
+  $("view-home").hidden = isTable;
+  $("view-table").hidden = !isTable;
+  document.querySelectorAll(".side a").forEach((a) => a.classList.toggle("on", a.getAttribute("href") === "#" + (isTable ? name : "home")));
+  $("side").classList.remove("open");
+  if (isTable) await showTable(name).catch((err) => ($("t-body").innerHTML = `<p class="empty bad">${esc(err.message)}</p>`));
+  else refresh();
+}
+window.onhashchange = route;
+$("menu").onclick = () => $("side").classList.toggle("open");
 
 // ---------------------------------------------------------------- start
 function me() {
@@ -158,12 +247,14 @@ function when(iso) {
 }
 
 function refresh() {
+  const name = location.hash.slice(1);
+  if (name in TABLES) showTable(name).catch(() => {});
+  api("/approvals?status=pending").then((p) => ($("n-pending").textContent = p.length || "")).catch(() => {});
   loadApprovals().catch(() => {});
   loadStock().catch(() => {});
-  loadRuns().catch(() => {});
 }
 
 api("/health")
   .then((h) => ($("health").innerHTML = `<i class="dot ok"></i>Connected · ${esc(h.llm_provider === "mock" ? "mock model, no API key" : h.model)}`))
   .catch(() => ($("health").innerHTML = `<i class="dot breach"></i>API not reachable`));
-refresh();
+route();

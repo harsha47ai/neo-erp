@@ -26,7 +26,7 @@ neo_erp/
   seed.py              sample customers, products and 30 days of sales
   logging_config.py    JSON logs
   main.py              FastAPI app and error handling
-  web/                 a one-page front end at /ui/ (plain HTML, CSS, JS; no build step)
+  web/                 the front end at /ui/ (plain HTML, CSS, JS; no build step)
   services/            business rules (no AI)
     inventory.py       products, stock, availability, sales pace, reorders
     sales.py           customers, orders, confirm (all-or-nothing)
@@ -54,16 +54,15 @@ tests/
 
 ## The front end
 
-Open http://localhost:8000 once the app is running (with Docker too, after `docker compose up --build`). One page walks through the whole idea:
+Open http://localhost:8000 once the app is running (with Docker too, after `docker compose up --build`). The page has three columns:
 
-1. **Ask the agent** a question in plain words, or pick an example.
-2. **What the agent did**: its answer, the limits it used, what it was allowed to touch, and every step it took. Click a step to see its exact input and output.
-3. **Waiting for a person**: the drafts the agent made. Only a person can approve or reject them, and the decision is added to the run's steps.
-4. **Stock**: the business data the agent works on, so you can watch it change after an approval.
+- **Left, the sidebar.** "Waiting for a person" is the home view. Under "Tables" there is one plain table per kind of record: products and stock, customers, sales orders, approvals and agent runs.
+- **Middle, the business data.** The home view lists the drafts the agent made, with Approve and Reject, and the stock. Only a person can approve, and the decision is added to the run's steps.
+- **Right, the agent.** Ask it something in plain words or pick an example, then see its answer, the limits it used, what it was allowed to touch, and every step it took. Click a step to see its exact input and output. Clicking a row in the agent runs table opens that run here.
 
 "Acting as" in the top bar is the name recorded on approvals. Try typing `agent:test` there and approving: the API refuses, because agents can never approve.
 
-It is styled with Tradeneo Style Guide 3: blue is something a person does, orange is the agent, and green, amber and red are verdicts.
+It is styled with Tradeneo Style Guide 3: blue is something a person does, orange is the agent, and green, amber and red are verdicts. It is plain HTML, CSS and JavaScript in `neo_erp/web/`, with no build step.
 
 ## Main endpoints
 
