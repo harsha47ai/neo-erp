@@ -1,0 +1,10 @@
+[project]
+name = "neo-erp-lesson-01"
+version = "0.1.0"
+description = "Neo ERP lesson 01: a sales and inventory app with a production-grade agent"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
