@@ -2,6 +2,12 @@
 
 Each lesson teaches one concept from the [learning path](../docs/learning-path.md) and applies it inside Neo ERP.
 
+## Lessons so far
+
+| # | Lesson | What you build |
+| --- | --- | --- |
+| 01 | [Creating production-grade agents](01-production-grade-agents/) | A sales and inventory app with an order desk agent: scoped tools, limits, approvals, audit trail, offline tests |
+
 ## Folder layout
 
 Every lesson folder follows the same template:

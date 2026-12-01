@@ -1,0 +1,54 @@
+"""Permissions for agents: what kind of record, which action, bound per run.
+
+An agent is never given a person's account. It gets a fixed identity
+("agent:order-desk") and a set of permissions written as `record:action`.
+Each run can narrow that set further (read-only, one customer only), and the
+result is frozen before the model is called. Nothing the model says or a tool
+returns can change it.
+"""
+
+from dataclasses import dataclass
+
+# Read permissions
+PRODUCT_READ = "product:read"
+STOCK_READ = "stock:read"
+CUSTOMER_READ = "customer:read"
+SALES_READ = "sales:read"
+# Write permissions: these only ever create drafts or proposals
+SALES_ORDER_DRAFT = "sales_order:draft"
+REORDER_PROPOSE = "reorder:propose"
+
+READ_PERMISSIONS = frozenset({PRODUCT_READ, STOCK_READ, CUSTOMER_READ, SALES_READ})
+WRITE_PERMISSIONS = frozenset({SALES_ORDER_DRAFT, REORDER_PROPOSE})
+
+# Deliberately absent: "sales_order:confirm", "reorder:place", "approval:decide".
+# No agent profile can hold them; only people act on approvals.
+
+
+@dataclass(frozen=True)
+class AgentProfile:
+    name: str
+    permissions: frozenset[str]
+
+    @property
+    def identity(self) -> str:
+        return f"agent:{self.name}"
+
+
+ORDER_DESK = AgentProfile(name="order-desk", permissions=READ_PERMISSIONS | WRITE_PERMISSIONS)
+
+
+@dataclass(frozen=True)
+class RunScope:
+    """The permissions and record bindings for one run."""
+
+    permissions: frozenset[str]
+    customer_code: str | None = None  # if set, drafts are only allowed for this customer
+
+    @classmethod
+    def for_run(cls, profile: AgentProfile, *, read_only: bool = False, customer_code: str | None = None) -> "RunScope":
+        permissions = profile.permissions - WRITE_PERMISSIONS if read_only else profile.permissions
+        return cls(permissions=frozenset(permissions), customer_code=customer_code.upper() if customer_code else None)
+
+    def allows(self, permission: str) -> bool:
+        return permission in self.permissions
