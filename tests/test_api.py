@@ -118,3 +118,15 @@ def test_model_check_live_and_never_leaks_the_key(engine, settings, make_runner)
         bad = c.post("/agent/model-check")
         assert bad.json()["live"] is False
         assert secret not in bad.text
+
+
+def test_agents_screen_lists_the_mcp_server(client):
+    agents = {a["name"]: a for a in client.get("/agent/agents").json()}
+    mcp = agents["mcp"]
+    assert mcp["kind"] == "mcp" and mcp["provider"] == "mcp"
+    assert mcp["connect"] == "python -m neo_erp.mcp_server"
+    # Same tools and permissions as the order desk, minus the runner's own submit_report.
+    desk_tools = {t["name"] for t in agents["order-desk"]["tools"]} - {"submit_report"}
+    assert {t["name"] for t in mcp["tools"]} == desk_tools
+    assert mcp["permissions"] == agents["order-desk"]["permissions"]
+    assert all(t["needs_human_approval"] == t["access"].startswith("draft") for t in mcp["tools"])

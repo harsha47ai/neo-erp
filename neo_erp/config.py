@@ -42,6 +42,12 @@ class Settings(BaseSettings):
     max_tokens_per_run: int = 60_000
     max_cost_usd_per_run: float = 0.50
 
+    # --- MCP server (python -m neo_erp.mcp_server) -------------------------
+    mcp_read_only: bool = False  # hide and refuse every write tool
+    mcp_customer_code: str | None = None  # if set, drafts are only allowed for this customer
+    mcp_requested_by: str = "mcp-user"  # the person behind the MCP client, as shown in the run trail
+    mcp_max_tool_calls: int = 200  # per MCP session; start a new session to reset
+
     # --- Reliability -------------------------------------------------------
     model_call_timeout_seconds: float = 30.0
     model_max_retries: int = 3

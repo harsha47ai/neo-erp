@@ -1,4 +1,4 @@
-.PHONY: install migrate seed reset run run-mock test docker
+.PHONY: install migrate seed reset run run-mock mcp test docker
 
 PYTHON ?= python3
 
@@ -19,6 +19,9 @@ run: seed
 
 run-mock: seed
 	NEO_ERP_LLM_PROVIDER=mock $(PYTHON) -m uvicorn neo_erp.main:app --reload --port 8000
+
+mcp:
+	$(PYTHON) -m neo_erp.mcp_server
 
 test:
 	$(PYTHON) -m pytest

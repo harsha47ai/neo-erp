@@ -75,6 +75,7 @@ function showRun(run) {
 const OFFLINE = new Set(["mock", "scripted"]);
 const modelLabel = (provider, model) => OFFLINE.has(provider)
   ? `<b>${esc(model)}</b> ${badge("offline mock", "watch")}`
+  : provider === "mcp" ? `<b>${esc(model)}</b> ${badge("MCP client", "")}`
   : `<b>${esc(model)}</b> <span class="second">via ${esc(provider)}</span> ${badge("live model", "ok")}`;
 const json = (v) => `<pre>${esc(JSON.stringify(v, null, 2))}</pre>`;
 
@@ -244,9 +245,13 @@ const PAGES = {
           <p class="second">Can read: ${a.read_permissions.map((p) => `<span class="tag">${esc(p)}</span>`).join(" ")}</p>
           <p class="second">Can draft (a person approves): ${a.write_permissions.map((p) => `<span class="tag">${esc(p)}</span>`).join(" ")}</p>
           <p class="second">Only a person can: ${a.human_only.map((h) => `<span class="tag" title="${esc(h.permission)}">${esc(h.action)}</span>`).join(" ")}</p>
+          ${a.kind === "mcp" ? `
+          <p class="second">Limits per session: ${a.limits.max_tool_calls} tool calls · start it with <span class="mono">${esc(a.connect)}</span>
+            (the README shows how to connect Claude Desktop and Claude Code)</p>
+          <p class="second">Narrow it with environment variables: ` : `
           <p class="second">Limits per run: ${a.limits.max_model_calls} model calls · ${a.limits.max_tool_calls} tool calls ·
             ${a.limits.max_tokens} tokens · $${a.limits.max_cost_usd.toFixed(2)} · ${a.limits.timeout_seconds}s</p>
-          <p class="second">Narrow a run: ${a.run_options.map((o) => `<span class="tag">${esc(o.option)}</span> ${esc(o.effect)}`).join(" ")}</p>
+          <p class="second">Narrow a run: `}${a.run_options.map((o) => `<span class="tag">${esc(o.option)}</span> ${esc(o.effect)}`).join(" ")}</p>
         </div>
         <div class="tools">${a.tools.map((t) => `<div class="tool">
           <div class="rowx"><b class="mono">${esc(t.name)}</b>${badge(...ACCESS[t.access])}<span class="tag">${esc(t.permission)}</span></div>
