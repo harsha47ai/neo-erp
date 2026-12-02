@@ -1,9 +1,12 @@
-.PHONY: install seed reset run run-mock mcp test docker
+.PHONY: install migrate seed reset run run-mock mcp test docker
 
 PYTHON ?= python3
 
 install:
 	$(PYTHON) -m pip install -r requirements.txt
+
+migrate:
+	$(PYTHON) -m alembic upgrade head
 
 seed:
 	$(PYTHON) -m neo_erp.seed
