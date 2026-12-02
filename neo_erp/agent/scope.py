@@ -18,10 +18,19 @@ SALES_READ = "sales:read"
 SALES_ORDER_DRAFT = "sales_order:draft"
 REORDER_PROPOSE = "reorder:propose"
 
-READ_PERMISSIONS = frozenset({PRODUCT_READ, STOCK_READ, CUSTOMER_READ, SALES_READ})
-WRITE_PERMISSIONS = frozenset({SALES_ORDER_DRAFT, REORDER_PROPOSE})
+# Procurement (needs PostgreSQL; see docs/procurement.md)
+SUPPLIER_READ = "supplier:read"
+PURCHASE_ORDER_READ = "purchase_order:read"
+PURCHASE_ORDER_DRAFT = "purchase_order:draft"  # an agent's order always waits in the approval queue
 
-# Deliberately absent: "sales_order:confirm", "reorder:place", "approval:decide".
+SALES_READ_PERMISSIONS = frozenset({PRODUCT_READ, STOCK_READ, CUSTOMER_READ, SALES_READ})
+SALES_WRITE_PERMISSIONS = frozenset({SALES_ORDER_DRAFT, REORDER_PROPOSE})
+PROCUREMENT_PERMISSIONS = frozenset({SUPPLIER_READ, PURCHASE_ORDER_READ, PURCHASE_ORDER_DRAFT})
+
+READ_PERMISSIONS = SALES_READ_PERMISSIONS | {SUPPLIER_READ, PURCHASE_ORDER_READ}
+WRITE_PERMISSIONS = SALES_WRITE_PERMISSIONS | {PURCHASE_ORDER_DRAFT}
+
+# Deliberately absent: "sales_order:confirm", "reorder:place", "approval:decide", "purchase_order:approve".
 # No agent profile can hold them; only people act on approvals.
 
 
@@ -30,6 +39,7 @@ HUMAN_ONLY_ACTIONS = (
     ("sales_order:confirm", "Confirm a sales order (takes stock)"),
     ("reorder:place", "Place a reorder with a supplier"),
     ("approval:decide", "Approve or reject anything an agent drafted"),
+    ("purchase_order:approve", "Approve or reject a purchase order"),
 )
 
 
@@ -47,20 +57,20 @@ class AgentProfile:
 
 ORDER_DESK = AgentProfile(
     name="order-desk",
-    permissions=READ_PERMISSIONS | WRITE_PERMISSIONS,
+    permissions=SALES_READ_PERMISSIONS | SALES_WRITE_PERMISSIONS,
     title="Order desk agent",
     description="Answers stock and order questions, drafts sales orders and proposes reorders. "
     "A person approves every draft before anything changes.",
 )
 
-# The MCP server (neo_erp/mcp_server.py): the same tools and permissions as the order
-# desk, used by an outside MCP client (Claude Desktop, Claude Code, ...) with its own model.
+# The MCP server (neo_erp/mcp_server.py): the order desk tools with the same permissions,
+# plus procurement, used by an outside MCP client (Claude Desktop, Claude Code, ...) with its own model.
 MCP_CLIENT = AgentProfile(
     name="mcp",
     permissions=READ_PERMISSIONS | WRITE_PERMISSIONS,
     title="MCP server",
     description="Gives Claude Desktop, Claude Code or any other MCP client the order desk tools, with the "
-    "same permissions. Drafts and proposals made through it wait for a person to approve them.",
+    "same permissions, plus suppliers and purchase orders. Everything it drafts waits for a person to approve it.",
 )
 
 # Every agent the app knows about, by name.

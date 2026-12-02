@@ -11,11 +11,12 @@ call goes through `tools.execute_tool`, exactly like a run of the built-in agent
 
 What an MCP client can and cannot do:
 
-- Read: customers, products, stock, availability, sales velocity.
-- Write: only a DRAFT sales order or a reorder PROPOSAL, each with a pending
-  approval. A person approves or rejects it in Neo ERP. No tool confirms an
-  order, places a reorder or decides an approval, because no agent profile
-  holds those permissions.
+- Read: customers, products, stock, availability, sales velocity and, on
+  PostgreSQL, suppliers and purchase orders.
+- Write: only a DRAFT sales order, a reorder PROPOSAL or a purchase order in
+  pending_approval, each waiting for a person. A person approves or rejects it
+  in Neo ERP. No tool confirms an order, places a reorder, approves a purchase
+  order or decides an approval, because no agent profile holds those permissions.
 - NEO_ERP_MCP_READ_ONLY=true removes the write tools entirely.
 - NEO_ERP_MCP_CUSTOMER_CODE=C001 only allows drafts for that customer.
 
@@ -41,7 +42,7 @@ from mcp.server.lowlevel import Server
 from sqlmodel import Session
 
 from neo_erp.agent import tools as toolbox
-from neo_erp.agent.scope import MCP_CLIENT, RunScope
+from neo_erp.agent.scope import MCP_CLIENT, PROCUREMENT_PERMISSIONS, RunScope
 from neo_erp.config import Settings, get_settings
 from neo_erp.models import AgentRun, AgentStep, RunStatus, StepKind, utcnow
 
@@ -49,11 +50,20 @@ log = logging.getLogger("neo_erp.mcp")
 
 SERVER_NAME = "neo-erp"
 INSTRUCTIONS = (
-    "Neo ERP sales and inventory tools. Look customers and products up before drafting. "
-    "draft_sales_order and propose_reorder only create drafts that wait for a person to approve them "
-    "in Neo ERP; tell the user that, and give them the approval id. Nothing here confirms an order or "
-    "places a reorder."
+    "Neo ERP sales, inventory and procurement tools. Look customers, products and suppliers up before "
+    "drafting. draft_sales_order, propose_reorder and draft_purchase_order only create drafts that wait "
+    "for a person to approve them in Neo ERP; tell the user that, and give them the approval id. Nothing "
+    "here confirms an order, places a reorder or approves a purchase order."
 )
+
+
+def mcp_run_scope(session_factory: Callable[[], Session], *, read_only: bool, customer_code: str | None) -> RunScope:
+    """The MCP profile's permissions, narrowed by settings, without procurement on a database that lacks it."""
+    run_scope = RunScope.for_run(MCP_CLIENT, read_only=read_only, customer_code=customer_code)
+    with session_factory() as session:
+        if toolbox.procurement_available(session):
+            return run_scope
+    return RunScope(run_scope.permissions - PROCUREMENT_PERMISSIONS, run_scope.customer_code)
 
 
 def _annotations(tool: toolbox.Tool) -> types.ToolAnnotations:
@@ -80,7 +90,7 @@ class NeoErpMcp:
         max_tool_calls: int = 200,
     ):
         self.session_factory = session_factory
-        self.run_scope = RunScope.for_run(MCP_CLIENT, read_only=read_only, customer_code=customer_code)
+        self.run_scope = mcp_run_scope(session_factory, read_only=read_only, customer_code=customer_code)
         self.requested_by = requested_by
         self.max_tool_calls = max_tool_calls
         self.run_id: str | None = None
@@ -140,7 +150,8 @@ class NeoErpMcp:
                 arguments=arguments,
             )
             if status == "ok" and "next_step" in output:
-                output = output | {"approve_in": "Neo ERP, Approvals"}
+                where = "Approval queue" if name == "draft_purchase_order" else "Approvals"
+                output = output | {"approve_in": f"Neo ERP, {where}"}
             self._record(session, run, name, arguments, output, status, int((time.perf_counter() - started) * 1000))
             log.info("mcp_tool_call", extra={"run_id": run.id, "tool": name, "status": status})
             return output, status != "ok"

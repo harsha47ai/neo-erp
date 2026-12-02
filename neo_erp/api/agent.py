@@ -60,7 +60,10 @@ def _agent_view(profile: scope.AgentProfile, runner: AgentRunner) -> dict:
 
 def _mcp_view(profile: scope.AgentProfile, settings) -> dict:
     """The MCP server: an outside client brings its own model and calls the same tools."""
-    run_scope = scope.RunScope.for_run(profile, read_only=settings.mcp_read_only, customer_code=settings.mcp_customer_code)
+    from neo_erp.mcp_server import mcp_run_scope
+
+    run_scope = mcp_run_scope(lambda: Session(get_engine()), read_only=settings.mcp_read_only,
+                              customer_code=settings.mcp_customer_code)
     return _profile_view(profile) | {
         "kind": "mcp",
         "provider": "mcp",
