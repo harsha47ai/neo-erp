@@ -8,6 +8,18 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: neo
+          POSTGRES_PASSWORD: neo
+          POSTGRES_DB: neo_erp_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U neo -d neo_erp_test"
+          --health-interval 2s --health-timeout 3s --health-retries 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -18,3 +30,4 @@ jobs:
       - run: python -m pytest
         env:
           NEO_ERP_LLM_PROVIDER: mock
+          NEO_TEST_DATABASE_URL: postgresql+psycopg://neo:neo@localhost:5432/neo_erp_test

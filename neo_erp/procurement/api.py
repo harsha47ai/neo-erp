@@ -4,7 +4,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, status
 
-from neo_erp.api_deps import ActorDep, SessionDep
+from neo_erp.api.deps import ActorDep, SessionDep
 from neo_erp.procurement import service
 from neo_erp.procurement.models import PurchaseOrderStatus
 from neo_erp.procurement.schemas import (

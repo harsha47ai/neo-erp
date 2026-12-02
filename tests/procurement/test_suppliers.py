@@ -1,4 +1,4 @@
-from tests.conftest import AGENT, HUMAN
+from tests.procurement.conftest import AGENT, HUMAN
 
 
 def test_create_supplier_normalises_codes(supplier):

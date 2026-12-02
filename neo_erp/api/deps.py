@@ -18,7 +18,7 @@ def get_actor(
     """Read the acting identity from request headers.
 
     There is no login yet; callers declare who they are. Real authentication
-    and role checks arrive with the governance lessons.
+    and role checks are planned.
     """
     if not x_actor_id:
         raise HTTPException(status_code=400, detail="Missing X-Actor-Id header.")

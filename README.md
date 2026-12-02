@@ -2,7 +2,7 @@
 
 An agentic-first, open-source ERP. Agents are first-class users of the system: they read data, propose actions and carry out routine work, while people approve anything with real impact.
 
-> Status: early. Sales and inventory work today, with an order desk agent on top. Other modules are planned; see [docs/modules.md](docs/modules.md).
+> Status: early. Sales and inventory work today with an order desk agent on top, and procurement (suppliers and purchase orders) has its core service. Other modules are planned; see [docs/modules.md](docs/modules.md).
 
 ## Features
 
@@ -10,7 +10,9 @@ An agentic-first, open-source ERP. Agents are first-class users of the system: t
 - **Order desk agent.** Answers questions and drafts orders using typed tools over the service layer.
 - **Scoped permissions.** Each agent run is bound to an explicit set of `record:action` permissions.
 - **Human approvals.** Agents draft; only a person can approve or reject. The API refuses approvals from agent actors.
-- **Audit trail.** Every run, step, tool call and decision is stored and can be inspected.
+- **Audit trail.** Every agent run, step, tool call and decision is stored and can be inspected.
+- **Procurement core.** Suppliers and purchase orders with a status life cycle where agents propose and people approve. See [docs/procurement.md](docs/procurement.md).
+- **Append-only audit log.** Every procurement change is recorded in the same transaction, and a PostgreSQL trigger blocks edits and deletes.
 - **Run limits.** Caps on tool calls, model calls, tokens, cost and wall-clock time per run.
 - **Model-agnostic.** Anthropic, any OpenAI-compatible endpoint (vLLM, Ollama, LM Studio), or an offline mock model for development and tests.
 - **No-build web UI.** A three-column order desk at `/ui/`, plain HTML, CSS and JavaScript.
@@ -24,7 +26,7 @@ cp .env.example .env     # add ANTHROPIC_API_KEY, or leave it empty for mock mod
 docker compose up --build
 ```
 
-Open http://localhost:8000 for the order desk and http://localhost:8000/docs for the API.
+This starts PostgreSQL and the app, applies migrations and loads sample data. Open http://localhost:8000 for the order desk and http://localhost:8000/docs for the API.
 
 ### Local Python
 
@@ -38,6 +40,8 @@ python -m neo_erp.seed
 uvicorn neo_erp.main:app --reload
 ```
 
+This uses SQLite and covers sales, inventory and the agent. Procurement needs PostgreSQL; see [docs/procurement.md](docs/procurement.md).
+
 Or with `make`: `make install`, `make test`, `make run-mock`, `make run`, `make docker`.
 
 ## Configuration
@@ -49,7 +53,8 @@ All settings come from environment variables or a `.env` file in the repository 
 | `NEO_ERP_LLM_PROVIDER` | `auto` | `auto`, `anthropic`, `openai_compatible` or `mock`. `auto` uses Anthropic when a key is set, otherwise the mock. |
 | `ANTHROPIC_API_KEY` | empty | Anthropic API key. |
 | `NEO_ERP_MODEL` | `claude-sonnet-5-5` | Model id for the chosen provider. |
-| `NEO_ERP_DATABASE_URL` | `sqlite:///./neo_erp.db` | Database URL. Docker stores it in the `neo-erp-data` volume. |
+| `NEO_ERP_DATABASE_URL` | `sqlite:///./neo_erp.db` | Database URL. Docker Compose sets it to its PostgreSQL service. |
+| `NEO_TEST_DATABASE_URL` | `postgresql+psycopg://neo:neo@localhost:5432/neo_erp_test` | Database for the procurement tests. |
 
 ## Project layout
 
@@ -61,7 +66,7 @@ neo_erp/
   schemas.py           HTTP request bodies
   seed.py              sample customers, products and 30 days of sales
   logging_config.py    JSON logs
-  main.py              FastAPI app and error handling
+  main.py              FastAPI app, error handling, request ids
   web/                 the order desk UI at /ui/ (no build step)
   services/            business rules (no AI)
     inventory.py       products, stock, availability, sales pace, reorders
@@ -72,6 +77,10 @@ neo_erp/
   api/
     erp.py             /products, /customers, /sales-orders
     agent.py           /agent/runs, /approvals
+    audit.py           /audit-log (read only)
+    deps.py            database session and acting identity
+  common/              audit log, actors, errors, model base for migrated tables
+  procurement/         suppliers and purchase orders (models, schemas, service, api, seed)
   agent/
     scope.py           permissions as record:action, bound per run
     tools.py           typed tools over the service layer
@@ -81,8 +90,9 @@ neo_erp/
     outputs.py         the structured final report
     prompts.py         system prompt and request wrapping
     mock_llm.py        scripted model for tests, rule-based model for mock mode
-tests/                 offline test suite (no API key needed)
-docs/                  architecture and module plan
+migrations/            Alembic migrations (procurement and the audit log)
+tests/                 test suite (no API key needed); tests/procurement/ needs PostgreSQL
+docs/                  architecture, modules, procurement
 ```
 
 ## The order desk UI
@@ -113,12 +123,16 @@ Colours are deliberate: blue is something a person does, orange is the agent, an
 | GET | `/agent/runs`, `/agent/runs/{id}` | Run history and the full audit trail |
 | GET | `/approvals` | Approval queue (filter with `?status=pending`) |
 | POST | `/approvals/{id}/approve`, `/approvals/{id}/reject` | A person decides |
+| GET, POST | `/procurement/suppliers` | List or create suppliers |
+| GET, POST | `/procurement/purchase-orders` | List or create purchase orders |
+| POST | `/procurement/purchase-orders/{id}/submit`, `/approve`, `/reject`, `/cancel` | Move a purchase order through its life cycle |
+| GET | `/audit-log` | Read audit entries, newest first |
 
 Interactive docs are at `/docs` while the app is running.
 
 ## Architecture and roadmap
 
-See [docs/architecture.md](docs/architecture.md) for the design and [docs/modules.md](docs/modules.md) for planned modules.
+See [docs/architecture.md](docs/architecture.md) for the design, [docs/modules.md](docs/modules.md) for planned modules and [docs/procurement.md](docs/procurement.md) for procurement.
 
 1. Sales and inventory with an order desk agent. *(done)*
 2. Procurement module with an append-only audit log and a purchase order approval queue. *(in progress)*

@@ -1,13 +1,12 @@
-"""Database engine, session factory and the declarative base for all models."""
+"""Session factory and the declarative base for the PostgreSQL-backed modules (procurement, audit log).
+
+Their tables are managed by Alembic migrations in migrations/."""
 
 from collections.abc import Iterator
-from functools import lru_cache
 
-from sqlalchemy import MetaData, create_engine
+from sqlalchemy import MetaData
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
-
-from neo_erp.config import get_settings
 
 # Predictable constraint names make Alembic migrations stable.
 NAMING_CONVENTION = {
@@ -23,12 +22,13 @@ class Base(DeclarativeBase):
     metadata = MetaData(naming_convention=NAMING_CONVENTION)
 
 
-@lru_cache
 def get_engine() -> Engine:
-    return create_engine(get_settings().database_url, pool_pre_ping=True)
+    """The app's single engine (shared with the sales and inventory tables)."""
+    from neo_erp.db import get_engine as app_engine
+
+    return app_engine()
 
 
-@lru_cache
 def get_sessionmaker() -> sessionmaker[Session]:
     return sessionmaker(bind=get_engine(), expire_on_commit=False)
 

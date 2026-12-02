@@ -15,7 +15,7 @@ class Actor(BaseModel):
     """The identity recorded in the audit log for every change.
 
     `id` is free text for now (for example "alice@example.com" or "po-drafter").
-    Real authentication is a later lesson; until then callers declare who they are.
+    There is no login yet; until there is, callers declare who they are.
     """
 
     id: str = Field(min_length=1, max_length=200)

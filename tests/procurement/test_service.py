@@ -36,7 +36,7 @@ def test_service_functions_without_http(session):
 
 def test_seed_runs_twice(engine, monkeypatch, session):
     """The seed script is idempotent."""
-    from neo_erp import seed
+    from neo_erp.procurement import seed
 
     class _Maker:
         def __call__(self):

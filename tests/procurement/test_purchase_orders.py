@@ -1,4 +1,4 @@
-from tests.conftest import AGENT, APPROVER, HUMAN
+from tests.procurement.conftest import AGENT, APPROVER, HUMAN
 
 LINES = [
     {"item_code": "PAPER", "description": "A4 paper", "quantity": "10", "unit_price": "4.99"},

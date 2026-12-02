@@ -1,6 +1,6 @@
 """Load fictional sample data: a few suppliers and purchase orders.
 
-Run with:  python -m neo_erp.seed
+Run with:  python -m neo_erp.procurement.seed
 Safe to run more than once: suppliers that already exist (by code) are skipped,
 and purchase orders are only created when the database has none.
 All companies and people here are made up.

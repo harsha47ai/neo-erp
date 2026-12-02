@@ -6,7 +6,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Query
 from pydantic import BaseModel, ConfigDict
 
-from neo_erp.api_deps import SessionDep
+from neo_erp.api.deps import SessionDep
 from neo_erp.common import audit
 
 router = APIRouter(prefix="/audit-log", tags=["audit"])

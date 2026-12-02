@@ -1,1 +1,0 @@
-"""Neo ERP core services."""

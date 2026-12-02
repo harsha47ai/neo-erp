@@ -4,8 +4,8 @@ from sqlalchemy.exc import DBAPIError
 
 from neo_erp.common import audit
 from neo_erp.common.actor import Actor, ActorType
-from tests.conftest import AGENT, APPROVER, HUMAN
-from tests.test_purchase_orders import create_po
+from tests.procurement.conftest import AGENT, APPROVER, HUMAN
+from tests.procurement.test_purchase_orders import create_po
 
 
 def test_every_change_is_audited(client, supplier):

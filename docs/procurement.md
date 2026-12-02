@@ -1,72 +1,56 @@
-# Neo ERP core service
+# Procurement
 
-The system of record for Neo ERP. It starts with one module, **procurement** (suppliers and purchase orders), and a shared **append-only audit log**. This is roadmap step 2, the core skeleton.
+Suppliers and purchase orders, plus the shared **append-only audit log**. The code lives in [`neo_erp/procurement/`](../neo_erp/procurement/) and [`neo_erp/common/`](../neo_erp/common/), inside the same FastAPI app as sales and inventory.
 
-Following [docs/architecture.md](../docs/architecture.md), it is one FastAPI service with clear module boundaries, backed by PostgreSQL. Other modules (finance, inventory, ...) will be added as packages next to `procurement`.
+Procurement needs PostgreSQL: its tables, a sequence for PO numbers and the audit log trigger are created by the Alembic migrations in [`migrations/`](../migrations/). `docker compose up --build` runs Postgres and applies the migrations for you.
 
-## Run it
+## Run it without Docker
 
-You need Docker. From the repo root:
-
-```bash
-docker compose up --build
-docker compose exec core python -m neo_erp.seed   # optional: fictional sample data
-```
-
-Then open http://localhost:8000/docs for the interactive API.
-
-Run the tests inside the container:
+You need a PostgreSQL 16 server with two databases, `neo_erp` and `neo_erp_test` (or start just the database with `docker compose up -d db`).
 
 ```bash
-docker compose exec core pytest
-```
-
-### Without Docker
-
-You need Python 3.12+ and a PostgreSQL 16 server with two databases, `neo_erp` and `neo_erp_test`.
-
-```bash
-cd core
-python -m venv .venv && source .venv/bin/activate
-pip install -e ".[dev]"
-cp .env.example .env            # adjust the URLs if needed
+export NEO_ERP_DATABASE_URL=postgresql+psycopg://neo:neo@localhost:5432/neo_erp
 alembic upgrade head
-python -m neo_erp.seed
+python -m neo_erp.seed                 # sales and inventory sample data
+python -m neo_erp.procurement.seed     # suppliers and purchase orders
 uvicorn neo_erp.main:app --reload
-pytest
+```
+
+Procurement tests use `NEO_TEST_DATABASE_URL` (default `postgresql+psycopg://neo:neo@localhost:5432/neo_erp_test`):
+
+```bash
+python -m pytest tests/procurement
 ```
 
 ## Layout
 
 ```
-core/
-  neo_erp/
-    main.py              FastAPI app, error handling, request ids
-    config.py            settings from NEO_* environment variables
-    api_deps.py          shared dependencies (database session, acting identity)
-    audit_api.py         read-only API over the audit log
+neo_erp/
+  api/deps.py            shared dependencies (database session, acting identity)
+  api/audit.py           read-only API over the audit log
+  common/
+    db.py                sessions and the model base for migrated tables
+    actor.py             who is acting: human, agent or system
+    audit.py             the audit_log table and record() helper
+    errors.py            business-rule errors (mapped to HTTP codes)
+    request_context.py   the request id stored on audit rows
+  procurement/
+    models.py            Supplier, PurchaseOrder, PurchaseOrderLine
+    schemas.py           request and response shapes
+    service.py           business rules: the one way to change procurement data
+    api.py               HTTP endpoints (thin, call the service)
     seed.py              fictional sample data
-    common/
-      db.py              engine, sessions, model base
-      actor.py           who is acting: human, agent or system
-      audit.py           the audit_log table and record() helper
-      errors.py          business-rule errors (mapped to HTTP codes)
-    procurement/
-      models.py          Supplier, PurchaseOrder, PurchaseOrderLine
-      schemas.py         request and response shapes
-      service.py         business rules: the one way to change procurement data
-      api.py             HTTP endpoints (thin, call the service)
-  migrations/            Alembic migrations
-  tests/                 pytest, against a real PostgreSQL
+migrations/              Alembic migrations
+tests/procurement/       pytest, against a real PostgreSQL
 ```
 
 ## How it fits together
 
-**Service functions are the API.** Everything that changes data goes through a plain Python function in `neo_erp/procurement/service.py`, for example `create_purchase_order_draft(session, data, actor)`. The HTTP endpoints call these functions, and so will the agent layer's MCP tools and the approval queue. That keeps business rules in one place.
+**Service functions are the API.** Everything that changes data goes through a plain Python function in [`neo_erp/procurement/service.py`](../neo_erp/procurement/service.py), for example `create_purchase_order_draft(session, data, actor)`. The HTTP endpoints call these functions, and so will the agent layer's MCP tools and the approval queue. That keeps business rules in one place.
 
 **Every change is audited in the same transaction.** Each service function adds an `audit_log` row next to its change but never commits. The caller commits once, so a change and its audit entry are saved together or not at all.
 
-**Who is acting.** Until authentication arrives in a later lesson, callers declare themselves with headers:
+**Who is acting.** Until there is authentication, callers declare themselves with headers:
 
 | Header | Example | Meaning |
 | --- | --- | --- |
@@ -95,7 +79,7 @@ stateDiagram-v2
 ## Guardrails built in
 
 - **Agents propose, people decide.** Agent-created orders go straight to `pending_approval`. Agents cannot approve or reject orders, or cancel approved ones.
-- **Master data is for people.** Agents cannot create or change suppliers directly. (A later approval-queue lesson can let agents propose such changes.)
+- **Master data is for people.** Agents cannot create or change suppliers directly. (A later approval queue can let agents propose such changes.)
 - **The audit log is append-only.** A database trigger rejects `UPDATE`, `DELETE` and `TRUNCATE` on `audit_log`, so even a bug or a direct SQL session cannot rewrite history. A database superuser can still disable triggers; in production you would also run the app as a role without that power.
 
 ## Audit log columns
@@ -117,7 +101,6 @@ Read it with `GET /audit-log` (filters: `entity_type`, `entity_id`, `actor_id`, 
 
 | Method | Path | What it does |
 | --- | --- | --- |
-| GET | `/health` | Service and database check |
 | GET, POST | `/procurement/suppliers` | List (search, active only) or create |
 | GET, PATCH | `/procurement/suppliers/{id}` | Read or update (set `is_active: false` to deactivate) |
 | GET, POST | `/procurement/purchase-orders` | List (by status, supplier) or create |
@@ -130,4 +113,4 @@ Read it with `GET /audit-log` (filters: `entity_type`, `entity_id`, `actor_id`, 
 
 ## Not yet
 
-Requisitions and quotes, authentication and roles, multi-currency totals, goods receipt and invoice matching. These come with later lessons.
+Requisitions and quotes, authentication and roles, multi-currency totals, goods receipt and invoice matching. These are planned.

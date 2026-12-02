@@ -17,12 +17,12 @@ from sqlalchemy.orm import Session
 TEST_DATABASE_URL = os.environ.get(
     "NEO_TEST_DATABASE_URL", "postgresql+psycopg://neo:neo@localhost:5432/neo_erp_test"
 )
-os.environ["NEO_DATABASE_URL"] = TEST_DATABASE_URL
 
-from neo_erp.common.db import get_session  # noqa: E402
-from neo_erp.main import app  # noqa: E402
+from neo_erp.common.db import get_session
+from neo_erp.db import init_db, set_engine
+from neo_erp.main import app
 
-HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
 @pytest.fixture(scope="session")
@@ -34,7 +34,10 @@ def engine():
     cfg.set_main_option("script_location", os.path.join(HERE, "migrations"))
     cfg.set_main_option("sqlalchemy.url", TEST_DATABASE_URL)
     command.upgrade(cfg, "head")
+    init_db(engine)  # the sales and inventory tables, which the app creates on start-up
+    set_engine(engine)
     yield engine
+    set_engine(None)
     engine.dispose()
 
 
