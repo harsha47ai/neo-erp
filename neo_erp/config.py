@@ -24,7 +24,7 @@ class Settings(BaseSettings):
     # --- Model provider ----------------------------------------------------
     # auto: use Anthropic if ANTHROPIC_API_KEY is set, otherwise the offline mock.
     llm_provider: Literal["auto", "anthropic", "openai_compatible", "mock"] = "auto"
-    # Any current Claude model id works. See the models overview in the guide.
+    # Any current Claude model id works.
     model: str = "claude-sonnet-5-5"
     anthropic_api_key: str | None = Field(
         default=None,

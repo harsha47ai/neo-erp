@@ -1,15 +1,19 @@
 """FastAPI application."""
 
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
 
 from neo_erp.api import agent, erp
 from neo_erp.config import get_settings
 from neo_erp.db import init_db
 from neo_erp.logging_config import configure_logging
 from neo_erp.services.errors import BusinessError, InsufficientStock, NotAllowed, NotFound
+
+WEB_DIR = Path(__file__).parent / "web"
 
 STATUS_FOR_ERROR = {NotFound: 404, InsufficientStock: 409, NotAllowed: 403}
 
@@ -24,7 +28,7 @@ async def lifespan(app: FastAPI):
 
 def create_app() -> FastAPI:
     app = FastAPI(
-        title="Neo ERP - lesson 01: production-grade agents",
+        title="Neo ERP",
         description="A small sales and inventory app with an order desk agent on top.",
         version="0.1.0",
         lifespan=lifespan,
@@ -40,6 +44,14 @@ def create_app() -> FastAPI:
     def health():
         s = get_settings()
         return {"status": "ok", "llm_provider": s.resolved_provider(), "model": s.model}
+
+    # The web front end: plain HTML, CSS and JavaScript served from the same app,
+    # so it needs no build step and no cross-origin setup.
+    app.mount("/ui", StaticFiles(directory=WEB_DIR, html=True), name="ui")
+
+    @app.get("/", include_in_schema=False)
+    def home():
+        return RedirectResponse("/ui/")
 
     return app
 

@@ -1,6 +1,6 @@
 # Architecture
 
-> Status: proposed. Nothing here is final. Technology choices are marked "proposed" and will be confirmed (or changed) as the relevant lessons are built.
+> Status: proposed. Nothing here is final. Technology choices are marked "proposed" and will be confirmed (or changed) as the code is built.
 
 ## Goals
 
@@ -8,7 +8,7 @@
 - Agents that act only through well-defined tools, with clear permissions.
 - People stay in control of high-impact decisions.
 - Every action is traceable.
-- Simple enough to run locally for learning.
+- Simple enough to run locally with one command.
 
 ## Overview
 

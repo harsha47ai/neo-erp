@@ -1,35 +1,17 @@
-# One-command local setup for Neo ERP.
-#   docker compose up --build
-# API docs: http://localhost:8000/docs
+name: neo-erp
 
 services:
-  db:
-    image: postgres:16
-    environment:
-      POSTGRES_USER: neo
-      POSTGRES_PASSWORD: neo   # local development only
-      POSTGRES_DB: neo_erp
-    ports:
-      - "5432:5432"
-    volumes:
-      - pgdata:/var/lib/postgresql/data
-      - ./core/docker/create-test-db.sql:/docker-entrypoint-initdb.d/create-test-db.sql:ro
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U neo -d neo_erp"]
-      interval: 2s
-      timeout: 3s
-      retries: 20
-
-  core:
-    build: ./core
-    environment:
-      NEO_DATABASE_URL: postgresql+psycopg://neo:neo@db:5432/neo_erp
-      NEO_TEST_DATABASE_URL: postgresql+psycopg://neo:neo@db:5432/neo_erp_test
+  api:
+    build: .
     ports:
       - "8000:8000"
-    depends_on:
-      db:
-        condition: service_healthy
+    environment:
+      # Leave ANTHROPIC_API_KEY empty to run in mock mode.
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      NEO_ERP_LLM_PROVIDER: ${NEO_ERP_LLM_PROVIDER:-auto}
+      NEO_ERP_MODEL: ${NEO_ERP_MODEL:-claude-sonnet-5-5}
+    volumes:
+      - neo-erp-data:/data
 
 volumes:
-  pgdata:
+  neo-erp-data:

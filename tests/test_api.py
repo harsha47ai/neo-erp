@@ -65,3 +65,11 @@ def test_idempotency_key_header(client):
     b = client.post("/agent/runs", json=body, headers={"Idempotency-Key": "abc"}).json()
     assert a["id"] == b["id"]
     assert len(client.get("/sales-orders").json()) == 1
+
+
+def test_front_end_is_served(client):
+    home = client.get("/", follow_redirects=False)
+    assert home.status_code in (302, 307) and home.headers["location"] == "/ui/"
+    page = client.get("/ui/")
+    assert page.status_code == 200 and "Ask the order desk" in page.text
+    assert client.get("/ui/app.js").status_code == 200
