@@ -123,6 +123,7 @@ A buyer asks: "Reorder the items that will run out next week."
 
 ## Open questions
 
-- Monorepo per module or one service with modules to start? (Leaning towards one service with clear module boundaries.)
+- Monorepo per module or one service with modules to start? (Decided: one FastAPI app, `neo_erp`, with a package per module.)
 - Which evaluation framework to use for agent tests.
-- How to package a one-command local setup (proposed: Docker Compose).
+- How to unify the two approval flows (sales drafts and purchase orders) and the two audit trails (agent run steps and `audit_log`).
+- Moving sales and inventory onto Alembic migrations as well.

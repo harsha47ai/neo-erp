@@ -14,10 +14,13 @@ Thanks for your interest in Neo ERP. Bug reports, ideas and pull requests are al
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env
+docker compose up -d db      # PostgreSQL for the procurement tests
 python -m pytest
 ```
 
-The test suite runs fully offline with the mock model. No API key is needed.
+Tests use the mock model, so no API key is needed. Sales, inventory and agent tests run on in-memory SQLite; `tests/procurement/` needs PostgreSQL (see `NEO_TEST_DATABASE_URL`).
+
+Database changes to procurement or other migrated tables need an Alembic migration in `migrations/versions/`.
 
 ## Pull requests
 
