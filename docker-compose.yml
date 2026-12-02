@@ -1,3 +1,5 @@
+name: neo-erp
+
 services:
   api:
     build: .

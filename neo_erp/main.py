@@ -28,7 +28,7 @@ async def lifespan(app: FastAPI):
 
 def create_app() -> FastAPI:
     app = FastAPI(
-        title="Neo ERP - lesson 01: production-grade agents",
+        title="Neo ERP",
         description="A small sales and inventory app with an order desk agent on top.",
         version="0.1.0",
         lifespan=lifespan,
