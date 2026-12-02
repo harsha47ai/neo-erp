@@ -97,15 +97,18 @@ class AnthropicClient:
     def complete(self, request: LLMRequest) -> LLMResponse:
         a = self._anthropic
         try:
+            extra = {}
+            if request.tools:  # a health check sends no tools
+                extra["tools"] = [
+                    {"name": t.name, "description": t.description, "input_schema": t.input_schema}
+                    for t in request.tools
+                ]
             resp = self._client.messages.create(
                 model=self.model,
                 max_tokens=self.max_output_tokens,
                 system=request.system,
-                tools=[
-                    {"name": t.name, "description": t.description, "input_schema": t.input_schema}
-                    for t in request.tools
-                ],
                 messages=[self._to_wire(m) for m in request.messages],
+                **extra,
             )
         except (a.APIConnectionError, a.RateLimitError, a.InternalServerError) as exc:
             raise TransientLLMError(str(exc)) from exc
@@ -183,14 +186,15 @@ class OpenAICompatibleClient:
             "model": self.model,
             "max_tokens": self.max_output_tokens,
             "messages": [{"role": "system", "content": request.system}] + self.to_wire(request.messages),
-            "tools": [
+        }
+        if request.tools:
+            body["tools"] = [
                 {
                     "type": "function",
                     "function": {"name": t.name, "description": t.description, "parameters": t.input_schema},
                 }
                 for t in request.tools
-            ],
-        }
+            ]
         try:
             resp = self._http.post("/chat/completions", json=body)
         except httpx.TransportError as exc:

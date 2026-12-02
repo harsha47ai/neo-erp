@@ -25,17 +25,36 @@ WRITE_PERMISSIONS = frozenset({SALES_ORDER_DRAFT, REORDER_PROPOSE})
 # No agent profile can hold them; only people act on approvals.
 
 
+# Actions only a person can take. Shown on the Agents screen so the boundary is visible.
+HUMAN_ONLY_ACTIONS = (
+    ("sales_order:confirm", "Confirm a sales order (takes stock)"),
+    ("reorder:place", "Place a reorder with a supplier"),
+    ("approval:decide", "Approve or reject anything an agent drafted"),
+)
+
+
 @dataclass(frozen=True)
 class AgentProfile:
     name: str
     permissions: frozenset[str]
+    title: str = ""
+    description: str = ""
 
     @property
     def identity(self) -> str:
         return f"agent:{self.name}"
 
 
-ORDER_DESK = AgentProfile(name="order-desk", permissions=READ_PERMISSIONS | WRITE_PERMISSIONS)
+ORDER_DESK = AgentProfile(
+    name="order-desk",
+    permissions=READ_PERMISSIONS | WRITE_PERMISSIONS,
+    title="Order desk agent",
+    description="Answers stock and order questions, drafts sales orders and proposes reorders. "
+    "A person approves every draft before anything changes.",
+)
+
+# Every agent the app knows about, by name.
+AGENTS: dict[str, AgentProfile] = {ORDER_DESK.name: ORDER_DESK}
 
 
 @dataclass(frozen=True)

@@ -71,7 +71,7 @@ neo_erp/
     errors.py          business errors
   api/
     erp.py             /products, /customers, /sales-orders
-    agent.py           /agent/runs, /approvals
+    agent.py           /agent/agents, /agent/model-check, /agent/runs, /approvals
   agent/
     scope.py           permissions as record:action, bound per run
     tools.py           typed tools over the service layer
@@ -111,6 +111,8 @@ Colours are deliberate: blue is something a person does, orange is the agent, an
 | POST | `/sales-orders/{id}/confirm` | A person confirms an order directly |
 | POST | `/agent/runs` | Start an agent run (optional `Idempotency-Key` header) |
 | GET | `/agent/runs`, `/agent/runs/{id}` | Run history and the full audit trail |
+| GET | `/agent/agents` | Each agent, its model, its tools (with the definition the model sees) and permissions |
+| POST | `/agent/model-check` | Send one tiny request to the model to prove it is live. Never returns the API key |
 | GET | `/approvals` | Approval queue (filter with `?status=pending`) |
 | POST | `/approvals/{id}/approve`, `/approvals/{id}/reject` | A person decides |
 
