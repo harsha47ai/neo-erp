@@ -1,4 +1,4 @@
-/* Neo ERP order desk: one small page over the lesson 01 API, no build step.
+/* Neo ERP order desk: one small page over the Neo ERP API, no build step.
    Colours follow Tradeneo Style Guide 3: blue = a person acts, orange = the agent,
    green / amber / red = verdicts, everything else is ink. */
 "use strict";

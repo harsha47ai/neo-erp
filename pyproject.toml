@@ -1,7 +1,8 @@
 [project]
-name = "neo-erp-lesson-01"
+name = "neo-erp"
 version = "0.1.0"
-description = "Neo ERP lesson 01: a sales and inventory app with a production-grade agent"
+description = "An agentic-first, open-source ERP"
+readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"
 
