@@ -73,3 +73,48 @@ def test_front_end_is_served(client):
     page = client.get("/ui/")
     assert page.status_code == 200 and "Ask the order desk" in page.text
     assert client.get("/ui/app.js").status_code == 200
+
+
+def test_agents_screen_lists_tools_and_permissions(client):
+    agents = client.get("/agent/agents").json()
+    desk = next(a for a in agents if a["name"] == "order-desk")
+    tools = {t["name"]: t for t in desk["tools"]}
+    assert tools["get_stock"]["access"] == "read_only"
+    assert tools["get_stock"]["needs_human_approval"] is False
+    assert tools["get_stock"]["input_schema"]["properties"]["sku"]
+    assert tools["draft_sales_order"]["access"] == "draft_needs_approval"
+    assert tools["draft_sales_order"]["needs_human_approval"] is True
+    assert "sales_order:confirm" in {h["permission"] for h in desk["human_only"]}
+    assert not set(desk["permissions"]) & {"sales_order:confirm", "reorder:place", "approval:decide"}
+
+
+def test_model_check_in_mock_mode_says_not_live(client):
+    check = client.post("/agent/model-check").json()
+    assert check["live"] is False and check["provider"] == "mock"
+
+
+def test_model_check_live_and_never_leaks_the_key(engine, settings, make_runner):
+    from fastapi.testclient import TestClient
+
+    from neo_erp.agent.llm import LLMError, LLMResponse
+    from neo_erp.agent.mock_llm import ScriptedLLM
+    from neo_erp.api.agent import get_runner
+    from neo_erp.main import create_app
+
+    class FakeLive(ScriptedLLM):
+        provider = "anthropic"
+        model = "claude-test"
+
+    secret = "sk-ant-secret-123"
+    settings.anthropic_api_key = secret
+    llm = FakeLive([LLMResponse("OK", [], "end_turn", 12, 1), LLMError(f"bad key {secret}")])
+    app = create_app()
+    runner = make_runner(llm)
+    app.dependency_overrides[get_runner] = lambda: runner
+    with TestClient(app) as c:
+        ok = c.post("/agent/model-check").json()
+        assert ok["live"] is True and ok["model"] == "claude-test" and ok["reply"] == "OK"
+        assert llm.requests[0].tools == []  # no tools on a health check
+        bad = c.post("/agent/model-check")
+        assert bad.json()["live"] is False
+        assert secret not in bad.text

@@ -152,6 +152,9 @@ class Tool:
     permission: str
     writes: bool
     handler: Callable[[ToolContext, BaseModel], dict] | None
+    # What the tool calls under the hood, shown on the Agents screen.
+    service: str = ""
+    http: str | None = None  # the matching HTTP endpoint for people, if there is one
 
     def json_schema(self) -> dict:
         # Inline nested models so the schema works with providers that do not resolve $ref.
@@ -179,26 +182,33 @@ TOOLS: dict[str, Tool] = {
     t.name: t
     for t in [
         Tool("find_customer", "Find customers by part of their name or code.", FindCustomerInput,
-             perms.CUSTOMER_READ, False, _find_customer),
+             perms.CUSTOMER_READ, False, _find_customer,
+             "services.sales.find_customers", "GET /customers"),
         Tool("search_products", "Search products by part of the SKU or name.", SearchProductsInput,
-             perms.PRODUCT_READ, False, _search_products),
+             perms.PRODUCT_READ, False, _search_products,
+             "services.inventory.search_products", "GET /products"),
         Tool("get_stock", "Get stock on hand, units in open drafts and reorder settings for one SKU.",
-             GetStockInput, perms.STOCK_READ, False, _get_stock),
+             GetStockInput, perms.STOCK_READ, False, _get_stock,
+             "services.inventory.stock_level", "GET /products/{sku}/stock"),
         Tool("check_availability", "Check whether requested quantities can ship from stock on hand now. "
              "Returns shortfalls and the earliest restock date for short lines.", CheckAvailabilityInput,
-             perms.STOCK_READ, False, _check_availability),
+             perms.STOCK_READ, False, _check_availability,
+             "services.inventory.check_availability"),
         Tool("sales_velocity", "Average daily sales per product, days of stock cover, whether it runs out "
              "within the horizon, and a suggested reorder quantity.", SalesVelocityInput,
-             perms.SALES_READ, False, _sales_velocity),
+             perms.SALES_READ, False, _sales_velocity,
+             "services.inventory.sales_velocity"),
         Tool("draft_sales_order", "Create a DRAFT sales order and request human approval to confirm it. "
              "Fails if any line cannot ship from stock. Does not confirm the order.", DraftSalesOrderInput,
-             perms.SALES_ORDER_DRAFT, True, _draft_sales_order),
+             perms.SALES_ORDER_DRAFT, True, _draft_sales_order,
+             "services.workflows.draft_order_for_approval"),
         Tool("propose_reorder", "Create a reorder PROPOSAL and request human approval to place it. "
              "Does not place the reorder.", ProposeReorderInput,
-             perms.REORDER_PROPOSE, True, _propose_reorder),
+             perms.REORDER_PROPOSE, True, _propose_reorder,
+             "services.workflows.propose_reorder_for_approval"),
         # The final answer. Handled by the runner, always allowed.
         Tool(SUBMIT_REPORT, "Finish the run with your structured answer. Call exactly once, last.",
-             AgentReport, "report:submit", False, None),
+             AgentReport, "report:submit", False, None, "the runner itself (ends the run)"),
     ]
 }
 
@@ -206,3 +216,24 @@ TOOLS: dict[str, Tool] = {
 def visible_tools(run_scope: perms.RunScope) -> list[Tool]:
     """Least privilege: the model only sees the tools this run is allowed to use."""
     return [t for t in TOOLS.values() if t.name == SUBMIT_REPORT or run_scope.allows(t.permission)]
+
+
+def access_level(tool: Tool) -> str:
+    """How much a tool can change, in words a person reads on the Agents screen."""
+    if tool.name == SUBMIT_REPORT:
+        return "finish"
+    return "draft_needs_approval" if tool.writes else "read_only"
+
+
+def tool_definition(tool: Tool) -> dict:
+    """The tool exactly as the model sees it, plus what it may do and what it calls."""
+    return {
+        "name": tool.name,
+        "description": tool.description,
+        "input_schema": tool.json_schema(),
+        "permission": tool.permission,
+        "access": access_level(tool),
+        "needs_human_approval": tool.writes,
+        "service": tool.service,
+        "http": tool.http,
+    }

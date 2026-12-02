@@ -1,13 +1,16 @@
-"""Agent routes: start a run, read the audit trail, and decide approvals."""
+"""Agent routes: list agents, check the model, start a run, read the audit trail, and decide approvals."""
+
+import time
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from sqlmodel import Session, col, select
 
-from neo_erp.agent.llm import build_llm_client
-from neo_erp.agent.runner import AgentRunner, approvals_for_run
+from neo_erp.agent import scope, tools
+from neo_erp.agent.llm import LLMError, LLMRequest, build_llm_client
+from neo_erp.agent.runner import AgentRunner, RunLimits, approvals_for_run
 from neo_erp.config import get_settings
 from neo_erp.db import get_engine, get_session
-from neo_erp.models import AgentRun, AgentStep, ApprovalStatus
+from neo_erp.models import AgentRun, AgentStep, ApprovalStatus, utcnow
 from neo_erp.schemas import AgentRunCreate, ApprovalDecision
 from neo_erp.services import approvals
 
@@ -33,6 +36,75 @@ def run_view(session: Session, run: AgentRun, with_steps: bool = True) -> dict:
         steps = session.exec(select(AgentStep).where(AgentStep.run_id == run.id).order_by(col(AgentStep.seq)))
         data["steps"] = [s.model_dump(mode="json", exclude={"run_id"}) for s in steps]
     return data
+
+
+OFFLINE_PROVIDERS = {"mock", "scripted"}
+
+
+def _agent_view(profile: scope.AgentProfile, runner: AgentRunner) -> dict:
+    agent_tools = [t for t in tools.TOOLS.values() if t.name == tools.SUBMIT_REPORT or t.permission in profile.permissions]
+    return {
+        "name": profile.name,
+        "identity": profile.identity,
+        "title": profile.title or profile.name,
+        "description": profile.description,
+        "provider": runner.llm.provider,
+        "model": runner.llm.model,
+        "permissions": sorted(profile.permissions),
+        "read_permissions": sorted(profile.permissions & scope.READ_PERMISSIONS),
+        "write_permissions": sorted(profile.permissions & scope.WRITE_PERMISSIONS),
+        "human_only": [{"permission": p, "action": a} for p, a in scope.HUMAN_ONLY_ACTIONS],
+        "run_options": [
+            {"option": "read_only", "effect": "Removes every write permission for that run, so it can look but not draft."},
+            {"option": "customer_code", "effect": "Drafts are only allowed for that one customer."},
+        ],
+        "limits": RunLimits.from_settings(runner.settings).__dict__,
+        "tools": [tools.tool_definition(t) for t in agent_tools],
+    }
+
+
+@router.get("/agent/agents")
+def list_agents(runner: AgentRunner = Depends(get_runner)):
+    """Every agent, the model it runs on, its tools (with the definition the model sees) and its permissions."""
+    return [_agent_view(p, runner) for p in scope.AGENTS.values()]
+
+
+@router.post("/agent/model-check")
+def model_check(runner: AgentRunner = Depends(get_runner)):
+    """Send one tiny request to the configured model and report whether it answered.
+
+    This is the proof the model is live: a real round trip, with the model id and
+    token counts the provider sent back. The API key is never returned or logged.
+    """
+    llm = runner.llm
+    result = {"provider": llm.provider, "model": llm.model, "checked_at": utcnow().isoformat()}
+    if llm.provider in OFFLINE_PROVIDERS:
+        return result | {"live": False, "message": "No model is configured, so the app uses its offline mock. "
+                                                   "Set ANTHROPIC_API_KEY to use Claude."}
+    started = time.perf_counter()
+    try:
+        response = llm.complete(LLMRequest(
+            system="You are a health check. Reply with the single word OK.",
+            messages=[{"role": "user", "text": "Are you there?"}],
+        ))
+    except LLMError as exc:
+        return result | {"live": False, "latency_ms": int((time.perf_counter() - started) * 1000),
+                         "message": _scrub(str(exc), runner)[:300]}
+    return result | {
+        "live": True,
+        "latency_ms": int((time.perf_counter() - started) * 1000),
+        "reply": response.text[:200],
+        "input_tokens": response.input_tokens,
+        "output_tokens": response.output_tokens,
+    }
+
+
+def _scrub(text: str, runner: AgentRunner) -> str:
+    """Belt and braces: never echo a key back, even if a provider puts it in an error."""
+    for key in (runner.settings.anthropic_api_key, runner.settings.openai_api_key):
+        if key:
+            text = text.replace(key, "[hidden]")
+    return text
 
 
 @router.post("/agent/runs", status_code=201)

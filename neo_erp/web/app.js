@@ -65,18 +65,25 @@ function showRun(run) {
         tool calls ${run.tool_calls} of ${L.max_tool_calls} ·
         ${run.input_tokens + run.output_tokens} tokens · about $${run.estimated_cost_usd.toFixed(4)}
       </p>
+      <p class="second">Answered by ${modelLabel(run.provider, run.model)}</p>
       <p class="second">Allowed: ${(run.scope || []).map((s) => `<span class="tag">${esc(s)}</span>`).join(" ")}</p>
     </div>
     <ol class="steps">${(run.steps || []).map(stepItem).join("")}</ol>`;
 }
 
-// Each step is one line in the audit trail. Click it to see exactly what went in and out.
+// Each step is one line in the audit trail. Tool calls show what went in and what came out.
+const OFFLINE = new Set(["mock", "scripted"]);
+const modelLabel = (provider, model) => OFFLINE.has(provider)
+  ? `<b>${esc(model)}</b> ${badge("offline mock", "watch")}`
+  : `<b>${esc(model)}</b> <span class="second">via ${esc(provider)}</span> ${badge("live model", "ok")}`;
+const json = (v) => `<pre>${esc(JSON.stringify(v, null, 2))}</pre>`;
+
 function stepItem(s) {
   const kind = s.kind === "model_call" ? "agent"
     : s.kind === "approval" ? "person"
     : s.status !== "ok" || s.kind === "handoff" ? "held" : "";
   const title = {
-    model_call: "The model decided what to do next",
+    model_call: `The model <b>${esc(s.name)}</b> decided what to do next`,
     tool_call: `It called the tool <b>${esc(s.name)}</b>`,
     decision: "It submitted its report",
     handoff: "It handed the job to a person",
@@ -84,9 +91,22 @@ function stepItem(s) {
     error: "Something went wrong",
   }[s.kind] || esc(s.kind);
   const flag = s.status === "ok" ? "" : badge(s.status, "breach");
-  return `<li class="${kind}"><details>
-    <summary>${title} ${flag}</summary>
-    <pre>${esc(JSON.stringify({ input: s.input, output: s.output }, null, 2))}</pre>
+  const meta = [s.duration_ms ? `${s.duration_ms} ms` : "",
+    s.input_tokens || s.output_tokens ? `${s.input_tokens} in / ${s.output_tokens} out tokens` : ""].filter(Boolean).join(" · ");
+  let body;
+  if (s.kind === "tool_call" || s.kind === "decision") {
+    body = `<div class="io"><span class="lbl">Input</span>${json(s.input)}</div>
+            <div class="io"><span class="lbl">Output</span>${json(s.output)}</div>`;
+  } else if (s.kind === "model_call") {
+    const o = s.output || {};
+    body = `${o.text ? `<div class="io"><span class="lbl">It said</span><pre>${esc(o.text)}</pre></div>` : ""}
+            <div class="io"><span class="lbl">Tools it asked for</span>${json(o.tool_calls || [])}</div>`;
+  } else {
+    body = json({ input: s.input, output: s.output });
+  }
+  return `<li class="${kind}"><details ${s.kind === "tool_call" ? "open" : ""}>
+    <summary>${title} ${flag} ${meta ? `<span class="second">${esc(meta)}</span>` : ""}</summary>
+    ${body}
   </details></li>`;
 }
 
@@ -201,6 +221,84 @@ const TABLES = {
   },
 };
 
+// ---------------------------------------------------------------- agents and API pages
+const ACCESS = {
+  read_only: ["Read only", "ok"],
+  draft_needs_approval: ["Drafts, a person approves", "watch"],
+  finish: ["Ends the run", ""],
+};
+
+const PAGES = {
+  agents: {
+    title: "Agents and permissions",
+    intro: "Each agent, the model it runs on, the tools it can call and what each tool is allowed to do. "
+      + "Open a tool to see its definition exactly as the model receives it.",
+    async render() {
+      const agents = await api("/agent/agents");
+      return agents.map((a) => `
+        <div class="card"><div class="cbody">
+          <div class="rowx"><span class="agent-name"><i class="adot"></i><b>${esc(a.title)}</b></span>
+            <span class="tag">${esc(a.identity)}</span></div>
+          <p class="second">${esc(a.description)}</p>
+          <p>Model: ${modelLabel(a.provider, a.model)}</p>
+          <p class="second">Can read: ${a.read_permissions.map((p) => `<span class="tag">${esc(p)}</span>`).join(" ")}</p>
+          <p class="second">Can draft (a person approves): ${a.write_permissions.map((p) => `<span class="tag">${esc(p)}</span>`).join(" ")}</p>
+          <p class="second">Only a person can: ${a.human_only.map((h) => `<span class="tag" title="${esc(h.permission)}">${esc(h.action)}</span>`).join(" ")}</p>
+          <p class="second">Limits per run: ${a.limits.max_model_calls} model calls · ${a.limits.max_tool_calls} tool calls ·
+            ${a.limits.max_tokens} tokens · $${a.limits.max_cost_usd.toFixed(2)} · ${a.limits.timeout_seconds}s</p>
+          <p class="second">Narrow a run: ${a.run_options.map((o) => `<span class="tag">${esc(o.option)}</span> ${esc(o.effect)}`).join(" ")}</p>
+        </div>
+        <div class="tools">${a.tools.map((t) => `<div class="tool">
+          <div class="rowx"><b class="mono">${esc(t.name)}</b>${badge(...ACCESS[t.access])}<span class="tag">${esc(t.permission)}</span></div>
+          <p class="second">${esc(t.description)}</p>
+          <p class="second">Calls <span class="mono">${esc(t.service)}</span>${t.http ? ` · same data for people at <span class="mono">${esc(t.http)}</span>` : ""}</p>
+          <details class="def"><summary>Definition the model sees</summary>
+            ${json({ name: t.name, description: t.description, input_schema: t.input_schema })}</details>
+        </div>`).join("")}</div></div>`).join("");
+    },
+  },
+  api: {
+    title: "API",
+    intro: "Every HTTP endpoint the app serves, from its OpenAPI definition. Open one to see its parameters, body and responses.",
+    async render() {
+      const spec = await api("/openapi.json");
+      const resolve = (node) => {
+        if (Array.isArray(node)) return node.map(resolve);
+        if (node && typeof node === "object") {
+          if (node.$ref) return resolve(spec.components.schemas[node.$ref.split("/").pop()]);
+          return Object.fromEntries(Object.entries(node).map(([k, v]) => [k, resolve(v)]));
+        }
+        return node;
+      };
+      const rows = [];
+      for (const [path, ops] of Object.entries(spec.paths)) {
+        for (const [method, op] of Object.entries(ops)) {
+          const def = resolve({
+            parameters: op.parameters, request_body: op.requestBody?.content?.["application/json"]?.schema,
+            responses: Object.fromEntries(Object.entries(op.responses || {}).map(([code, r]) => [code, r.content?.["application/json"]?.schema || r.description])),
+          });
+          rows.push(`<tr><td><span class="badge">${esc(method.toUpperCase())}</span></td>
+            <td><b class="mono">${esc(path)}</b></td>
+            <td class="w">${esc(op.summary || "")}${op.description ? `<div class="second">${esc(op.description)}</div>` : ""}
+              <details class="def"><summary>Definition</summary>${json(def)}</details></td>
+            <td>${(op.tags || []).map((t) => `<span class="tag">${esc(t)}</span>`).join(" ")}</td></tr>`);
+        }
+      }
+      return `<p class="second">Try them out in the <a href="/docs" target="_blank" rel="noopener">interactive API docs</a>.</p>
+        <div class="card scroll"><table class="dt"><thead><tr><th>Method</th><th>Path</th><th>What it does</th><th>Area</th></tr></thead>
+        <tbody>${rows.join("")}</tbody></table></div>`;
+    },
+  },
+};
+
+async function showPage(name) {
+  const pg = PAGES[name];
+  $("p-title").textContent = pg.title;
+  $("p-intro").textContent = pg.intro;
+  $("p-body").innerHTML = `<p class="empty">Loading…</p>`;
+  $("p-body").innerHTML = await pg.render();
+}
+
 async function showTable(name) {
   const t = TABLES[name];
   $("t-title").textContent = t.title;
@@ -223,13 +321,17 @@ $("t-body").onclick = async (e) => {
 
 // The sidebar links set the address (#products, #orders ...); this shows the matching view.
 async function route() {
-  const name = location.hash.slice(1) || "home";
+  let name = location.hash.slice(1) || "home";
   const isTable = name in TABLES;
-  $("view-home").hidden = isTable;
+  const isPage = name in PAGES;
+  if (!isTable && !isPage) name = "home";
+  $("view-home").hidden = isTable || isPage;
   $("view-table").hidden = !isTable;
-  document.querySelectorAll(".side a").forEach((a) => a.classList.toggle("on", a.getAttribute("href") === "#" + (isTable ? name : "home")));
+  $("view-page").hidden = !isPage;
+  document.querySelectorAll(".side a").forEach((a) => a.classList.toggle("on", a.getAttribute("href") === "#" + name));
   $("side").classList.remove("open");
   if (isTable) await showTable(name).catch((err) => ($("t-body").innerHTML = `<p class="empty bad">${esc(err.message)}</p>`));
+  else if (isPage) await showPage(name).catch((err) => ($("p-body").innerHTML = `<p class="empty bad">${esc(err.message)}</p>`));
   else refresh();
 }
 window.onhashchange = route;
@@ -254,7 +356,27 @@ function refresh() {
   loadStock().catch(() => {});
 }
 
+// The header says which model is configured. "Check model" proves it is live with one tiny real call.
 api("/health")
-  .then((h) => ($("health").innerHTML = `<i class="dot ok"></i>Connected · ${esc(h.llm_provider === "mock" ? "mock model, no API key" : h.model)}`))
+  .then((h) => {
+    const mock = h.llm_provider === "mock";
+    $("health").innerHTML = `<i class="dot ok"></i>Connected · ${mock ? "offline mock, no API key" : `${esc(h.model)} · not checked yet`}`;
+    $("ap-model").textContent = mock ? "· offline mock" : `· ${h.model}`;
+  })
   .catch(() => ($("health").innerHTML = `<i class="dot breach"></i>API not reachable`));
+
+$("check").onclick = async () => {
+  $("check").disabled = true;
+  $("health").innerHTML = `<i class="dot"></i>Asking the model…`;
+  try {
+    const c = await api("/agent/model-check", {});
+    $("health").innerHTML = c.live
+      ? `<i class="dot ok"></i><b>Live</b> · ${esc(c.model)} answered in ${c.latency_ms} ms (${c.input_tokens + c.output_tokens} tokens)`
+      : `<i class="dot breach"></i>Not live · ${esc(c.model)}: ${esc(c.message)}`;
+  } catch (err) {
+    $("health").innerHTML = `<i class="dot breach"></i>${esc(err.message)}`;
+  } finally {
+    $("check").disabled = false;
+  }
+};
 route();
