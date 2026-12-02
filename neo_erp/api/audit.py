@@ -6,7 +6,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Query
 from pydantic import BaseModel, ConfigDict
 
-from neo_erp.api.deps import SessionDep
+from neo_erp.api.deps import SessionDep, require
 from neo_erp.common import audit
 
 router = APIRouter(prefix="/audit-log", tags=["audit"])
@@ -38,6 +38,7 @@ def list_audit_entries(
     action: str | None = None,
     limit: Annotated[int, Query(ge=1, le=500)] = 100,
     offset: Annotated[int, Query(ge=0)] = 0,
+    _=require("platform.audit:read"),
 ):
     return audit.list_entries(
         session,

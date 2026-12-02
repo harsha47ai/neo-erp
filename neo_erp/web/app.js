@@ -155,6 +155,44 @@ async function loadStock() {
 // Each table is one API call and a list of columns: [heading, how to show a row, "r" right-aligns, "w" lets text wrap].
 const money = (cents) => "$" + (cents / 100).toFixed(2);
 const TABLES = {
+  partners: {
+    title: "Customers and suppliers",
+    intro: "Everyone the company trades with, in one list. A partner can be a customer, a supplier, or both.",
+    path: "/platform/partners?limit=200",
+    columns: [
+      ["Code", (p) => `<b>${esc(p.code)}</b>`],
+      ["Name", (p) => esc(p.name)],
+      ["Role", (p) => [p.is_customer && badge("customer"), p.is_supplier && badge("supplier")].filter(Boolean).join(" ")],
+      ["Country", (p) => esc(p.country) || "—"],
+      ["Currency", (p) => esc(p.currency)],
+      ["Terms", (p) => `${p.payment_terms_days} days`, "r"],
+      ["Credit limit", (p) => (p.credit_limit == null ? "—" : esc(p.credit_limit)), "r"],
+    ],
+  },
+  users: {
+    title: "Users and roles",
+    intro: "People who can sign in and the roles that decide what they may do. Agents are not users; their permissions are under Agents.",
+    path: "/platform/users",
+    columns: [
+      ["Name", (u) => `<b>${esc(u.name)}</b>`],
+      ["Email", (u) => esc(u.email)],
+      ["Roles", (u) => u.roles.map((r) => badge(r)).join(" ")],
+      ["Active", (u) => (u.is_active ? badge("active", "ok") : badge("inactive"))],
+      ["Last sign-in", (u) => (u.last_login_at ? esc(when(u.last_login_at)) : "—"), "r"],
+    ],
+  },
+  audit: {
+    title: "Audit log",
+    intro: "Every change made by a person or an agent, newest first. Entries can never be edited or deleted.",
+    path: "/audit-log?limit=200",
+    columns: [
+      ["When", (e) => esc(when(e.occurred_at))],
+      ["Who", (e) => (e.actor_type === "agent" ? actor("agent:" + e.actor_id) : esc(e.actor_id))],
+      ["Action", (e) => `<b>${esc(e.action)}</b>`],
+      ["Record", (e) => `${esc(e.entity_type)} ${esc(e.entity_id)}`],
+      ["Reason", (e) => esc(e.reason) || "—", "w"],
+    ],
+  },
   products: {
     title: "Products and stock",
     intro: "Every product, how many are on hand, and when it should be reordered.",
@@ -230,6 +268,19 @@ const ACCESS = {
 };
 
 const PAGES = {
+  launcher: {
+    title: "All products",
+    intro: "Every Neo ERP product. Each one runs in its own container or all together here in the Command Centre.",
+    async render() {
+      const products = await api("/platform/products");
+      return `<div class="launch">${products.map((p) => `
+        <div class="card"><div class="cbody">
+          <div><b>${esc(p.name)}</b> ${p.status === "available" ? badge("available", "ok") : badge("planned")}</div>
+          <p class="second">${esc(p.summary)}</p>
+          <p class="second">Schema <code>${esc(p.schema)}</code>${p.depends_on.length ? ` · builds on ${p.depends_on.map(esc).join(", ")}` : ""}</p>
+        </div></div>`).join("")}</div>`;
+    },
+  },
   agents: {
     title: "Agents and permissions",
     intro: "Each agent, the model it runs on, the tools it can call and what each tool is allowed to do. "

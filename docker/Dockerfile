@@ -27,7 +27,7 @@ USER appuser
 
 # --- One-shot: apply migrations and load sample data (both seeds are safe to re-run).
 FROM base AS migrate
-CMD ["sh", "-c", "alembic upgrade head && python -m neo_erp.seed && python -m neo_erp.procurement.seed"]
+CMD ["sh", "-c", "alembic upgrade head && python -m neo_erp.seed && python -m neo_erp.platform.seed && python -m neo_erp.procurement.seed"]
 
 # --- Event worker: delivers outbox events between products.
 FROM base AS worker

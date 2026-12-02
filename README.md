@@ -58,6 +58,8 @@ All settings come from environment variables or a `.env` file in the repository 
 | `NEO_ERP_MODEL` | `claude-sonnet-5-5` | Model id for the chosen provider. |
 | `NEO_ERP_DATABASE_URL` | `sqlite:///./neo_erp.db` | Database URL. Docker Compose sets it to its PostgreSQL service. |
 | `NEO_ERP_PRODUCTS` | `all` | Which products this process serves: `all` (the Command Centre) or a list such as `sales,procurement`. |
+| `NEO_ERP_AUTH_MODE` | `headers` | `headers` trusts `X-Actor-Id` (local development); `token` requires sign-in and checks role permissions. See [docs/products/platform](docs/products/platform/README.md). |
+| `NEO_ERP_DEMO_PASSWORD` | `neo-demo-123` | Password for the demo users the seed creates. Local use only. |
 | `NEO_TEST_DATABASE_URL` | `postgresql+psycopg://neo:neo@localhost:5432/neo_erp_test` | Database for the PostgreSQL tests. The migration tests also create `neo_erp_migrations` next to it. |
 
 ## Project layout

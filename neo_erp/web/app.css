@@ -157,3 +157,6 @@ input[type="checkbox"]{accent-color:var(--blue)}
 .dot{background:var(--ink-3)}
 .dot.ok{background:var(--ok-ink)} .dot.breach{background:var(--breach-ink)}
 .tool{display:flex;flex-direction:column;gap:var(--s-1);padding:var(--s-4) var(--s-5);border-top:1px solid var(--line)}
+
+/* Command Centre: product launcher */
+.launch{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:var(--s-4)}
