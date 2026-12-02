@@ -1,4 +1,4 @@
-.PHONY: install migrate seed reset run run-mock mcp test docker
+.PHONY: install migrate seed reset run run-mock mcp worker test docker docker-products
 
 PYTHON ?= python3
 
@@ -6,7 +6,7 @@ install:
 	$(PYTHON) -m pip install -r requirements.txt
 
 migrate:
-	$(PYTHON) -m alembic upgrade head
+	$(PYTHON) -m alembic upgrade heads
 
 seed:
 	$(PYTHON) -m neo_erp.seed
@@ -28,3 +28,9 @@ test:
 
 docker:
 	docker compose up --build
+
+docker-products:
+	docker compose --profile products up --build
+
+worker:
+	$(PYTHON) -m neo_erp.platform.worker

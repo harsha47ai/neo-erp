@@ -54,9 +54,9 @@ def test_failed_change_leaves_no_audit_entry(client, supplier):
 @pytest.mark.parametrize(
     "sql",
     [
-        "UPDATE audit_log SET reason = 'tampered'",
-        "DELETE FROM audit_log",
-        "TRUNCATE audit_log",
+        "UPDATE platform.audit_log SET reason = 'tampered'",
+        "DELETE FROM platform.audit_log",
+        "TRUNCATE platform.audit_log",
     ],
 )
 def test_audit_log_is_append_only(session, sql):
@@ -71,5 +71,5 @@ def test_audit_log_is_append_only(session, sql):
     with pytest.raises(DBAPIError, match="append-only"):
         with session.begin_nested():
             session.execute(text(sql))
-    count = session.scalar(text("SELECT count(*) FROM audit_log WHERE action = 'test.event'"))
+    count = session.scalar(text("SELECT count(*) FROM platform.audit_log WHERE action = 'test.event'"))
     assert count == 1

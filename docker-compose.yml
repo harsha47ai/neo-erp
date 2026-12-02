@@ -1,7 +1,29 @@
 name: neo-erp
 
-# One-command local setup:  docker compose up --build
-# Order desk: http://localhost:8000   API docs: http://localhost:8000/docs
+# All products in one container (the Command Centre):
+#   docker compose up --build
+#   Command Centre: http://localhost:8000   API docs: http://localhost:8000/docs
+#
+# One product in its own container as well, for example Procurement on port 8103:
+#   docker compose --profile procurement up --build
+#
+# Every product:  docker compose --profile products up --build
+# See docs/setup/docker.md.
+
+x-app: &app
+  build: &build
+    context: .
+    dockerfile: docker/Dockerfile
+  environment: &env
+    NEO_ERP_DATABASE_URL: postgresql+psycopg://neo:neo@db:5432/neo_erp
+    NEO_TEST_DATABASE_URL: postgresql+psycopg://neo:neo@db:5432/neo_erp_test
+    # Leave ANTHROPIC_API_KEY empty to run in mock mode.
+    ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    NEO_ERP_LLM_PROVIDER: ${NEO_ERP_LLM_PROVIDER:-auto}
+    NEO_ERP_MODEL: ${NEO_ERP_MODEL:-claude-sonnet-5-5}
+  depends_on: &after-migrate
+    migrate:
+      condition: service_completed_successfully
 
 services:
   db:
@@ -21,20 +43,43 @@ services:
       timeout: 3s
       retries: 20
 
-  api:
-    build: .
-    ports:
-      - "8000:8000"
-    environment:
-      NEO_ERP_DATABASE_URL: postgresql+psycopg://neo:neo@db:5432/neo_erp
-      NEO_TEST_DATABASE_URL: postgresql+psycopg://neo:neo@db:5432/neo_erp_test
-      # Leave ANTHROPIC_API_KEY empty to run in mock mode.
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
-      NEO_ERP_LLM_PROVIDER: ${NEO_ERP_LLM_PROVIDER:-auto}
-      NEO_ERP_MODEL: ${NEO_ERP_MODEL:-claude-sonnet-5-5}
+  # Runs the migrations and sample data once, then exits. Everything else waits for it.
+  migrate:
+    <<: *app
+    build: { <<: *build, target: migrate }
+    image: neo-erp-migrate
     depends_on:
       db:
         condition: service_healthy
+
+  command:
+    <<: *app
+    build: { <<: *build, target: command }
+    image: neo-erp-command
+    ports:
+      - "8000:8000"
+
+  worker:
+    <<: *app
+    build: { <<: *build, target: worker }
+    image: neo-erp-worker
+
+  # --- One container per product (optional; the Command Centre already serves them all).
+  sales:
+    <<: *app
+    build: { <<: *build, target: sales }
+    image: neo-erp-sales
+    ports:
+      - "8102:8000"
+    profiles: [sales, products]
+
+  procurement:
+    <<: *app
+    build: { <<: *build, target: procurement }
+    image: neo-erp-procurement
+    ports:
+      - "8103:8000"
+    profiles: [procurement, products]
 
 volumes:
   pgdata:

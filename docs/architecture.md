@@ -110,6 +110,16 @@ A simple interface for people to use the ERP, chat with agents and work through 
 
 - Proposed: a TypeScript front end (React or Next.js).
 
+## Products, schemas and containers
+
+Neo ERP is one codebase that ships as several products. The registry in [`neo_erp/platform/products.py`](../neo_erp/platform/products.py) lists them in build order: Inventory, Sales, Procurement, Finance and Accounting, CRM, HR and Manufacturing.
+
+- **Code.** Each product is a package, `neo_erp/<product>/`. Shared pieces live in `neo_erp/platform/` (registry, document numbering, event outbox, worker), `neo_erp/common/` (audit log, actors, errors) and `neo_erp/approvals/` (approval queue).
+- **Data.** One PostgreSQL database with one schema per product plus `platform`. A product writes only its own schema. See [ADR 0002](adr/0002-schema-per-product.md).
+- **Events.** A product tells others what happened through `platform.outbox_event`; the worker delivers events to handlers. See [ADR 0003](adr/0003-outbox-events.md).
+- **Containers.** `NEO_ERP_PRODUCTS` decides which products a process serves. The Command Centre serves all of them; each product also has its own image. See [ADR 0004](adr/0004-one-image-per-product.md) and [setup/docker.md](setup/docker.md).
+- **One repository** for all of it: [ADR 0001](adr/0001-one-repository.md).
+
 ## Request flow example
 
 A buyer asks: "Reorder the items that will run out next week."
@@ -123,7 +133,7 @@ A buyer asks: "Reorder the items that will run out next week."
 
 ## Open questions
 
-- Monorepo per module or one service with modules to start? (Decided: one FastAPI app, `neo_erp`, with a package per module.)
+- Monorepo per module or one service with modules to start? (Decided: one repository, a package and schema per product, an image per product. See [docs/adr](adr/README.md).)
 - Which evaluation framework to use for agent tests.
 - How to unify the two approval flows (sales drafts and purchase orders) and the two audit trails (agent run steps and `audit_log`).
 - Moving sales and inventory onto Alembic migrations as well.

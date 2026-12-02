@@ -5,6 +5,7 @@ from sqlalchemy import engine_from_config, pool
 
 import neo_erp.approvals.models  # noqa: F401  (register models)
 import neo_erp.common.audit  # noqa: F401
+import neo_erp.platform.models  # noqa: F401
 import neo_erp.procurement.models  # noqa: F401
 from neo_erp.common.db import Base
 from neo_erp.config import get_settings
@@ -46,7 +47,10 @@ def run_migrations_online() -> None:
     )
     with connectable.connect() as connection:
         context.configure(
-            connection=connection, target_metadata=target_metadata, include_object=include_object
+            connection=connection,
+            target_metadata=target_metadata,
+            include_object=include_object,
+            include_schemas=True,
         )
         with context.begin_transaction():
             context.run_migrations()

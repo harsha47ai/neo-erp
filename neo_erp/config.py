@@ -21,6 +21,11 @@ class Settings(BaseSettings):
     # --- Storage -----------------------------------------------------------
     database_url: str = "sqlite:///./neo_erp.db"
 
+    # --- Products ------------------------------------------------------------
+    # Which products this container serves: "all" (the Command Centre) or a
+    # comma-separated list such as "sales,procurement". See neo_erp/platform/products.py.
+    products: str = "all"
+
     # --- Model provider ----------------------------------------------------
     # auto: use Anthropic if ANTHROPIC_API_KEY is set, otherwise the offline mock.
     llm_provider: Literal["auto", "anthropic", "openai_compatible", "mock"] = "auto"
