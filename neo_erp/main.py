@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from neo_erp.api import agent, audit, erp
+from neo_erp.approvals import api as approval_queue_api
 from neo_erp.common.errors import Conflict, DomainError, Forbidden, InvalidTransition
 from neo_erp.common.errors import NotFound as DomainNotFound
 from neo_erp.common.request_context import request_id_var
@@ -46,6 +47,7 @@ def create_app() -> FastAPI:
     app.include_router(erp.router)
     app.include_router(agent.router)
     app.include_router(procurement_api.router)
+    app.include_router(approval_queue_api.router)
     app.include_router(audit.router)
 
     @app.middleware("http")

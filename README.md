@@ -81,6 +81,7 @@ neo_erp/
     deps.py            database session and acting identity
   common/              audit log, actors, errors, model base for migrated tables
   procurement/         suppliers and purchase orders (models, schemas, service, api, seed)
+  approvals/           approval queue for purchase orders (/approval-queue)
   agent/
     scope.py           permissions as record:action, bound per run
     tools.py           typed tools over the service layer
@@ -126,6 +127,8 @@ Colours are deliberate: blue is something a person does, orange is the agent, an
 | GET, POST | `/procurement/suppliers` | List or create suppliers |
 | GET, POST | `/procurement/purchase-orders` | List or create purchase orders |
 | POST | `/procurement/purchase-orders/{id}/submit`, `/approve`, `/reject`, `/cancel` | Move a purchase order through its life cycle |
+| GET | `/approval-queue`, `/approval-queue/{id}` | Purchase orders waiting for a person |
+| POST | `/approval-queue/{id}/decision` | A person approves (optionally with edits) or rejects |
 | GET | `/audit-log` | Read audit entries, newest first |
 
 Interactive docs are at `/docs` while the app is running.

@@ -34,6 +34,11 @@ neo_erp/
     audit.py             the audit_log table and record() helper
     errors.py            business-rule errors (mapped to HTTP codes)
     request_context.py   the request id stored on audit rows
+  approvals/
+    models.py            ApprovalRequest: one row per item waiting for a person
+    queue.py             open and close requests (called by module services)
+    service.py           list the queue, record a decision
+    api.py               HTTP endpoints for the queue (/approval-queue)
   procurement/
     models.py            Supplier, PurchaseOrder, PurchaseOrderLine
     schemas.py           request and response shapes
@@ -79,8 +84,35 @@ stateDiagram-v2
 ## Guardrails built in
 
 - **Agents propose, people decide.** Agent-created orders go straight to `pending_approval`. Agents cannot approve or reject orders, or cancel approved ones.
-- **Master data is for people.** Agents cannot create or change suppliers directly. (A later approval queue can let agents propose such changes.)
+- **Master data is for people.** Agents cannot create or change suppliers directly. (The approval queue could later let agents propose such changes.)
 - **The audit log is append-only.** A database trigger rejects `UPDATE`, `DELETE` and `TRUNCATE` on `audit_log`, so even a bug or a direct SQL session cannot rewrite history. A database superuser can still disable triggers; in production you would also run the app as a role without that power.
+
+## Approval queue
+
+Agents propose; people decide. Every purchase order waiting for approval has one **approval request** in the queue, which a person works through:
+
+1. `GET /approval-queue` lists pending requests, oldest first, each with a one-line summary (for example `PO-000007 to Acme Office Supplies (ACME): 2 lines, USD 57.40`).
+2. `GET /approval-queue/{id}` shows the request with the current order.
+3. `POST /approval-queue/{id}/decision` records the decision:
+
+```json
+{"decision": "approve", "reason": "Within budget"}
+{"decision": "approve", "edits": {"lines": [{"description": "A4 paper", "quantity": "5", "unit_price": "4.99"}]}}
+{"decision": "reject", "reason": "Wrong supplier"}
+```
+
+`edits` takes the same fields as editing an order and is applied before approving, in the same transaction, so an edit never lands without its approval. Rejecting needs a reason and cannot carry edits.
+
+How it stays consistent:
+
+- **The order is the source of truth.** The procurement service opens a request whenever an order enters `pending_approval` (an agent creates it, or a person submits it) and closes it whenever the order leaves: approved, rejected, or `withdrawn` if the order is cancelled first. So the queue and the order's own `/approve` and `/reject` endpoints can never disagree.
+- **Only people decide.** Agents get `403`.
+- **One decision per request.** The request row is locked while deciding, and a request that is no longer pending returns `409`.
+- **Everything is audited.** The queue writes `approval_request.open` and `approval_request.approve` / `.reject` / `.withdraw` entries. The order gets its own `purchase_order.update` (with before and after, under the approver's name) and `purchase_order.approve` or `.reject`.
+
+**How an agent learns the outcome.** For now it asks: `GET /approval-queue?requested_by_id=po-drafting-agent&any=true` returns its requests with `status`, `decision_reason`, `edits` (what the person changed) and who decided.
+
+The sales order desk has its own, older approvals at `/approvals`. Merging the two is an open question in [architecture.md](architecture.md).
 
 ## Audit log columns
 
@@ -109,6 +141,9 @@ Read it with `GET /audit-log` (filters: `entity_type`, `entity_id`, `actor_id`, 
 | POST | `/procurement/purchase-orders/{id}/approve` | pending_approval to approved |
 | POST | `/procurement/purchase-orders/{id}/reject` | pending_approval to rejected (`{"reason": ...}`) |
 | POST | `/procurement/purchase-orders/{id}/cancel` | to cancelled (`{"reason": ...}`) |
+| GET | `/approval-queue` | Approval queue (pending by default; filter by `status`, `entity_type`, `entity_id`, `requested_by_id`, or `any=true`) |
+| GET | `/approval-queue/{id}` | One request, with the item it is about |
+| POST | `/approval-queue/{id}/decision` | Approve (optionally with `edits`) or reject with a reason |
 | GET | `/audit-log` | Read audit entries, newest first |
 
 ## Not yet
