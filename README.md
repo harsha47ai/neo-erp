@@ -1,126 +1,153 @@
 # Neo ERP
 
-An agentic-first, open-source ERP, built in public to teach enterprise AI one module at a time.
+An agentic-first, open-source ERP. Agents are first-class users of the system: they read data, propose actions and carry out routine work, while people approve anything with real impact.
 
-> Status: early. Two runnable pieces so far: [lesson 01, creating production-grade agents](lessons/01-production-grade-agents/), a small sales and inventory app with an order desk agent, and the [core service](core/README.md), procurement (suppliers and purchase orders) with an append-only audit log, started with `docker compose up --build`. The rest of the folders, guides and architecture show where the project is heading.
+> Status: early. Sales and inventory work today with an order desk agent on top, and procurement (suppliers and purchase orders) has its core service. Other modules are planned; see [docs/modules.md](docs/modules.md).
 
-## What Neo ERP is
+## Features
 
-Neo ERP is an enterprise resource planning system designed from day one around AI agents. It covers the everyday work of a business (finance, procurement, inventory, sales, supply chain, people and compliance), and every module comes with an agent layer that can read data, propose actions and carry out routine work under human supervision.
+- **Sales and inventory core.** Products, stock movements, customers and sales orders, with business rules in a service layer that has no AI in it.
+- **Order desk agent.** Answers questions and drafts orders using typed tools over the service layer.
+- **Scoped permissions.** Each agent run is bound to an explicit set of `record:action` permissions.
+- **Human approvals.** Agents draft; only a person can approve or reject. The API refuses approvals from agent actors.
+- **Audit trail.** Every agent run, step, tool call and decision is stored and can be inspected.
+- **Procurement core.** Suppliers and purchase orders with a status life cycle where agents propose and people approve. See [docs/procurement.md](docs/procurement.md).
+- **Append-only audit log.** Every procurement change is recorded in the same transaction, and a PostgreSQL trigger blocks edits and deletes.
+- **Run limits.** Caps on tool calls, model calls, tokens, cost and wall-clock time per run.
+- **Model-agnostic.** Anthropic, any OpenAI-compatible endpoint (vLLM, Ollama, LM Studio), or an offline mock model for development and tests.
+- **No-build web UI.** A three-column order desk at `/ui/`, plain HTML, CSS and JavaScript.
 
-It is also a teaching project. Every concept in the enterprise AI curriculum gets three things in this repo:
+## Quick start
 
-1. **Working code** — a small, real feature inside the ERP that uses the concept.
-2. **A practical business purpose** — why a company would want it, and what it changes for the people doing the work.
-3. **A guide** — a plain-English walkthrough of the concept, the design choices and the trade-offs.
+### Docker
 
-## Why agentic-first
+```bash
+cp .env.example .env     # add ANTHROPIC_API_KEY, or leave it empty for mock mode
+docker compose up --build
+```
 
-Most ERPs were built as systems of record: forms, tables and reports that people operate by hand. AI is usually added later as a chat window on the side.
+This starts PostgreSQL and the app, applies migrations and loads sample data. Open http://localhost:8000 for the order desk and http://localhost:8000/docs for the API.
 
-Neo ERP takes the opposite approach. The core services are still a reliable system of record, but they are designed to be used by agents as well as people:
+### Local Python
 
-- Every business operation is exposed as a well-described tool an agent can call.
-- Agents work inside clear permissions and hand decisions to people when the stakes are high.
-- Every agent action is logged, explainable and reversible where possible.
-- Company documents (policies, contracts, manuals) are searchable so agents can ground their answers.
+Requires Python 3.11 or newer.
 
-The aim is to show what an ERP looks like when agents are first-class users, not an afterthought.
+```bash
+python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+cp .env.example .env
+python -m neo_erp.seed
+uvicorn neo_erp.main:app --reload
+```
 
-## Who it's for
+This uses SQLite and covers sales, inventory and the agent. Procurement needs PostgreSQL; see [docs/procurement.md](docs/procurement.md).
 
-- **Enterprise leaders** who want to see what agentic AI means for real business processes, without the hype.
-- **Developers** who want working, readable examples of agents, tool use, MCP, retrieval and guardrails inside a realistic business system.
-- **Learners** following the course who want to see each concept applied end to end.
+Or with `make`: `make install`, `make test`, `make run-mock`, `make run`, `make docker`.
 
-## How the repo maps to the learning path
+## Configuration
 
-The course is organised into 12 parts, from strategy and use cases through agents, capabilities, architecture, data, delivery, governance and adoption. Each part maps to something built or documented in Neo ERP.
+All settings come from environment variables or a `.env` file in the repository root. See [.env.example](.env.example) for the full list.
 
-See [docs/learning-path.md](docs/learning-path.md) for the full map.
-
-## Lessons
-
-| # | Lesson | Part | Module | What you build |
-| --- | --- | --- | --- | --- |
-| 01 | [Creating production-grade agents](lessons/01-production-grade-agents/) | 4 — Agentic AI | Sales and inventory | A FastAPI sales and inventory app and an order desk agent with scoped tools, run limits, human approvals, an audit trail, cost tracking and offline tests |
-
-## Planned modules
-
-Neo ERP is a generic ERP. Each module has a core service (data, rules, APIs) and an AI agent layer on top.
-
-| Module | Core service | Agent layer (examples) |
+| Variable | Default | Purpose |
 | --- | --- | --- |
-| Finance and accounting | Ledger, invoices, payments, close | Invoice matching, anomaly flags, close checklist assistant |
-| Procurement | Suppliers, requisitions, purchase orders | Quote comparison, PO drafting for approval, supplier Q&A |
-| Inventory | Items, stock levels, warehouses, movements | Reorder suggestions, stock discrepancy investigation |
-| Sales and CRM | Customers, leads, quotes, orders | Lead summaries, quote drafting, follow-up suggestions |
-| Supply chain and trade | Shipments, logistics, trade documents | Shipment status tracking, document checks, delay alerts |
-| HR | Employees, leave, onboarding | Policy Q&A, onboarding checklists, leave request triage |
-| Compliance | Policies, controls, audit evidence | Control checks, evidence gathering, policy lookups |
+| `NEO_ERP_LLM_PROVIDER` | `auto` | `auto`, `anthropic`, `openai_compatible` or `mock`. `auto` uses Anthropic when a key is set, otherwise the mock. |
+| `ANTHROPIC_API_KEY` | empty | Anthropic API key. |
+| `NEO_ERP_MODEL` | `claude-sonnet-5-5` | Model id for the chosen provider. |
+| `NEO_ERP_DATABASE_URL` | `sqlite:///./neo_erp.db` | Database URL. Docker Compose sets it to its PostgreSQL service. |
+| `NEO_TEST_DATABASE_URL` | `postgresql+psycopg://neo:neo@localhost:5432/neo_erp_test` | Database for the procurement tests. |
 
-See [modules/README.md](modules/README.md) for the placeholders.
-
-## Planned architecture
-
-At a high level:
-
-- **Core ERP services** — one service per module, with a shared data model and APIs.
-- **Agent layer** — agents that use the core services as tools, exposed through the Model Context Protocol (MCP).
-- **Human-in-the-loop approvals** — agents propose; people approve anything that moves money, commits the company or changes master data.
-- **Audit log** — every agent and human action is recorded with who, what, when and why.
-- **RAG over company documents** — agents search policies, contracts and manuals to ground their answers.
-
-See [docs/architecture.md](docs/architecture.md) for the proposed design and diagram. All technology choices there are proposals and may change.
-
-## How each lesson folder is laid out
-
-Every lesson lives in `lessons/` and follows the same layout:
+## Project layout
 
 ```
-lessons/
-  NN-lesson-name/
-    README.md     # concept guide: what, why, how, trade-offs
-    code/         # working code for the lesson
-    exercise.md   # a hands-on exercise to try yourself
+neo_erp/
+  config.py            settings from environment variables (.env)
+  db.py                engine and sessions
+  models.py            tables: ERP records, approvals, agent runs and steps
+  schemas.py           HTTP request bodies
+  seed.py              sample customers, products and 30 days of sales
+  logging_config.py    JSON logs
+  main.py              FastAPI app, error handling, request ids
+  web/                 the order desk UI at /ui/ (no build step)
+  services/            business rules (no AI)
+    inventory.py       products, stock, availability, sales pace, reorders
+    sales.py           customers, orders, confirm (all-or-nothing)
+    approvals.py       request and decide approvals (people only)
+    workflows.py       "draft for approval" use cases called by write tools
+    errors.py          business errors
+  api/
+    erp.py             /products, /customers, /sales-orders
+    agent.py           /agent/runs, /approvals
+    audit.py           /audit-log (read only)
+    deps.py            database session and acting identity
+  common/              audit log, actors, errors, model base for migrated tables
+  procurement/         suppliers and purchase orders (models, schemas, service, api, seed)
+  approvals/           approval queue for purchase orders (/approval-queue)
+  agent/
+    scope.py           permissions as record:action, bound per run
+    tools.py           typed tools over the service layer
+    runner.py          the run loop: limits, checks, audit, hand-off
+    llm.py             provider interface; Anthropic and OpenAI-compatible adapters
+    retry.py           retries with exponential backoff
+    outputs.py         the structured final report
+    prompts.py         system prompt and request wrapping
+    mock_llm.py        scripted model for tests, rule-based model for mock mode
+migrations/            Alembic migrations (procurement and the audit log)
+tests/                 test suite (no API key needed); tests/procurement/ needs PostgreSQL
+docs/                  architecture, modules, procurement
 ```
 
-A blank copy lives in [lessons/_template/](lessons/_template/). See [lessons/README.md](lessons/README.md) for details.
+## The order desk UI
 
-## Repo layout
+The page at `/ui/` has three columns:
 
-```
-core/          core ERP service (FastAPI + PostgreSQL): procurement and the audit log
-docs/          learning path and architecture
-lessons/       one folder per lesson, plus a template (lesson 01 has runnable code)
-modules/       ERP module overview and placeholders
-```
+- **Sidebar.** "Waiting for a person" is the home view. Under "Tables" there is one table per kind of record: products and stock, customers, sales orders, approvals and agent runs.
+- **Business data.** The home view lists the agent's drafts with Approve and Reject, plus current stock.
+- **Agent panel.** Ask in plain words or pick an example, then see the answer, the limits used, the permissions granted and every step. Click a step to see its exact input and output.
 
-## Roadmap
+"Acting as" in the top bar is the name recorded on approvals. Names starting with `agent:` are refused, because agents can never approve.
 
-1. **Foundations** — repo structure, learning path, architecture, lesson template. *(done)*
-2. **First agent** — [lesson 01](lessons/01-production-grade-agents/): a sales and inventory core service with an order desk agent, human approval, audit trail and limits.
-3. **Core skeleton** — shared data model across modules, one more core service (procurement), and exposing tools through MCP. *(now: [core/](core/README.md) has procurement and the audit log)*
-4. **Documents and RAG** — searching company documents to ground agent answers.
-5. **More modules** — inventory, sales and CRM, supply chain and trade, HR, compliance.
-6. **Operations** — evaluation, monitoring, guardrails and deployment guides.
+Colours are deliberate: blue is something a person does, orange is the agent, and green, amber and red are verdicts.
 
-The roadmap follows the course; lessons and modules land together.
+## API
 
-## Related repos
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/health` | Status and active model provider |
+| POST, GET | `/products` | Create and list products |
+| GET | `/products/{sku}/stock` | Stock on hand and units in open drafts |
+| POST | `/products/{sku}/stock-adjustments` | Receive or adjust stock |
+| GET | `/products/{sku}/movements` | Stock movement history |
+| POST, GET | `/customers` | Create and list customers |
+| POST, GET | `/sales-orders` | Create draft orders and list orders |
+| POST | `/sales-orders/{id}/confirm` | A person confirms an order directly |
+| POST | `/agent/runs` | Start an agent run (optional `Idempotency-Key` header) |
+| GET | `/agent/runs`, `/agent/runs/{id}` | Run history and the full audit trail |
+| GET | `/approvals` | Approval queue (filter with `?status=pending`) |
+| POST | `/approvals/{id}/approve`, `/approvals/{id}/reject` | A person decides |
+| GET, POST | `/procurement/suppliers` | List or create suppliers |
+| GET, POST | `/procurement/purchase-orders` | List or create purchase orders |
+| POST | `/procurement/purchase-orders/{id}/submit`, `/approve`, `/reject`, `/cancel` | Move a purchase order through its life cycle |
+| GET | `/approval-queue`, `/approval-queue/{id}` | Purchase orders waiting for a person |
+| POST | `/approval-queue/{id}/decision` | A person approves (optionally with edits) or rejects |
+| GET | `/audit-log` | Read audit entries, newest first |
 
-Neo ERP is the hub. Concepts that don't fit naturally inside an ERP will get their own repos, linked here as they are created.
+Interactive docs are at `/docs` while the app is running.
 
-- [harsha47ai/agentic-ai](https://github.com/harsha47ai/agentic-ai) — code from the earlier agentic AI series.
+## Architecture and roadmap
+
+See [docs/architecture.md](docs/architecture.md) for the design, [docs/modules.md](docs/modules.md) for planned modules and [docs/procurement.md](docs/procurement.md) for procurement.
+
+1. Sales and inventory with an order desk agent. *(done)*
+2. Procurement module with an append-only audit log and a purchase order approval queue. *(in progress)*
+3. Tools exposed through the Model Context Protocol (MCP).
+4. Document search (RAG) to ground agent answers.
+5. More modules: finance, supply chain and trade, HR, compliance.
+6. Evaluation, monitoring, guardrails and deployment.
 
 ## Contributing
 
-Contributions, questions and suggestions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
+Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Licence
 
 Licensed under the Apache License 2.0. See [LICENSE](LICENSE).
-
----
-
-Built by Harsha Pasumarthi · Arthashastra Learning

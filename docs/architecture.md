@@ -1,6 +1,6 @@
 # Architecture
 
-> Status: proposed. Nothing here is final. Technology choices are marked "proposed" and will be confirmed (or changed) as the relevant lessons are built.
+> Status: proposed. Nothing here is final. Technology choices are marked "proposed" and will be confirmed (or changed) as the code is built.
 
 ## Goals
 
@@ -8,7 +8,7 @@
 - Agents that act only through well-defined tools, with clear permissions.
 - People stay in control of high-impact decisions.
 - Every action is traceable.
-- Simple enough to run locally for learning.
+- Simple enough to run locally with one command.
 
 ## Overview
 
@@ -123,6 +123,7 @@ A buyer asks: "Reorder the items that will run out next week."
 
 ## Open questions
 
-- Monorepo per module or one service with modules to start? (Started as one service with clear module boundaries: see [core/](../core/README.md).)
+- Monorepo per module or one service with modules to start? (Decided: one FastAPI app, `neo_erp`, with a package per module.)
 - Which evaluation framework to use for agent tests.
-- ~~How to package a one-command local setup~~ Docker Compose: `docker compose up --build` from the repo root.
+- How to unify the two approval flows (sales drafts and purchase orders) and the two audit trails (agent run steps and `audit_log`).
+- Moving sales and inventory onto Alembic migrations as well.

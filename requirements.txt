@@ -1,0 +1,15 @@
+# Pinned versions the app is tested with. Newer versions will usually work too.
+fastapi==0.165.0
+uvicorn==0.55.0
+sqlmodel==0.0.50
+pydantic==2.14.4
+pydantic-settings==2.16.3
+anthropic==2.15.0
+httpx==0.29.0
+
+# PostgreSQL and migrations (procurement and the audit log)
+psycopg[binary]==3.3.2
+alembic==1.17.2
+
+# Tests
+pytest==9.2.0

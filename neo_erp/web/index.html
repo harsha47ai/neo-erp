@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Neo ERP order desk</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <!-- Three columns: the sidebar on the left, the business data in the middle, the agent on the right. -->
+  <div class="app">
+
+  <nav class="side" id="side">
+    <div class="brand"><span class="mark">NE</span><div>Neo ERP<small>Order desk</small></div></div>
+    <a href="#home">Waiting for a person <span id="n-pending"></span></a>
+    <div class="grp">Tables</div>
+    <a href="#products">Products and stock</a>
+    <a href="#customers">Customers</a>
+    <a href="#orders">Sales orders</a>
+    <a href="#approvals">Approvals</a>
+    <a href="#runs">Agent runs</a>
+  </nav>
+
+  <div class="main">
+    <header class="top">
+      <button class="btn ico" id="menu" aria-label="Menu">☰</button>
+      <span class="status" id="health"></span>
+      <label class="me">
+        <span class="second">Acting as</span>
+        <input class="in sm" id="me" value="user:sam" autocomplete="off" spellcheck="false">
+      </label>
+    </header>
+
+    <!-- Home: only a person can approve what the agent drafted. -->
+    <main class="col" id="view-home">
+      <div><h1 class="title">Waiting for a person</h1>
+        <p class="second">The agent on the right can draft orders and reorders. Nothing happens until a person approves it here.</p></div>
+      <div class="card" id="approvals"></div>
+      <section class="group">
+        <h2 class="h-sec">Stock</h2>
+        <div class="card scroll" id="stock"></div>
+      </section>
+    </main>
+
+    <!-- Any table from the sidebar is drawn here. -->
+    <main class="col" id="view-table" hidden>
+      <div><h1 class="title" id="t-title"></h1><p class="second" id="t-intro"></p></div>
+      <div class="card scroll" id="t-body"></div>
+    </main>
+  </div>
+
+  <!-- The agent panel: ask it something, then see every step it took. -->
+  <aside class="agent-panel">
+    <div class="ap-hd"><i class="adot"></i><b>Order desk agent</b></div>
+    <form class="ap-bd" id="ask">
+      <textarea class="in" id="req" maxlength="4000" placeholder="Ask the agent, for example about stock or a customer order"></textarea>
+      <div class="chips" id="examples"></div>
+      <label class="opt"><input type="checkbox" id="ro"> Read only (it may look, not draft)</label>
+      <button class="btn primary" id="go" type="submit">Ask the order desk</button>
+    </form>
+    <div class="ap-run" id="run"><p class="empty">What the agent did will show here, step by step.</p></div>
+  </aside>
+
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>
