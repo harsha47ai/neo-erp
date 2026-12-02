@@ -11,6 +11,7 @@ An agentic-first, open-source ERP. Agents are first-class users of the system: t
 - **Scoped permissions.** Each agent run is bound to an explicit set of `record:action` permissions.
 - **Human approvals.** Agents draft; only a person can approve or reject. The API refuses approvals from agent actors.
 - **Audit trail.** Every run, step, tool call and decision is stored and can be inspected.
+- **MCP server.** The same tools, permissions and approvals for Claude Desktop, Claude Code or any MCP client.
 - **Run limits.** Caps on tool calls, model calls, tokens, cost and wall-clock time per run.
 - **Model-agnostic.** Anthropic, any OpenAI-compatible endpoint (vLLM, Ollama, LM Studio), or an offline mock model for development and tests.
 - **No-build web UI.** A three-column order desk at `/ui/`, plain HTML, CSS and JavaScript.
@@ -62,6 +63,7 @@ neo_erp/
   seed.py              sample customers, products and 30 days of sales
   logging_config.py    JSON logs
   main.py              FastAPI app and error handling
+  mcp_server.py        the agent tools as an MCP server (python -m neo_erp.mcp_server)
   web/                 the order desk UI at /ui/ (no build step)
   services/            business rules (no AI)
     inventory.py       products, stock, availability, sales pace, reorders
@@ -97,6 +99,85 @@ The page at `/ui/` has three columns:
 
 Colours are deliberate: blue is something a person does, orange is the agent, and green, amber and red are verdicts.
 
+## MCP server
+
+Neo ERP also runs as a [Model Context Protocol](https://modelcontextprotocol.io) server, so Claude Desktop, Claude Code or any other MCP client can use it with its own model.
+
+It serves the order desk agent's tools, with the same definitions, permissions and checks (`neo_erp/mcp_server.py` calls the same `tools.execute_tool` as the agent runner):
+
+| Tool | Access |
+| --- | --- |
+| `find_customer`, `search_products`, `get_stock`, `check_availability`, `sales_velocity` | Read only |
+| `draft_sales_order` | Creates a draft order and a pending approval |
+| `propose_reorder` | Creates a reorder proposal and a pending approval |
+
+No tool confirms an order, places a reorder or decides an approval. A person does that in the Approvals view, exactly as for the built-in agent. The approval records `agent:mcp` as the requester.
+
+Each client session is stored as one agent run (agent `mcp`), with every tool call as a step. It appears under Agent runs and on the Agents screen.
+
+### Settings
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `NEO_ERP_DATABASE_URL` | `sqlite:///./neo_erp.db` | Use the same database as the web app. Give an absolute path, since clients start the server from their own folder. |
+| `NEO_ERP_MCP_READ_ONLY` | `false` | `true` hides and refuses the two write tools. |
+| `NEO_ERP_MCP_CUSTOMER_CODE` | empty | Only allow drafts for this one customer. |
+| `NEO_ERP_MCP_REQUESTED_BY` | `mcp-user` | The person shown on the run, for the audit trail. |
+| `NEO_ERP_MCP_MAX_TOOL_CALLS` | `200` | Tool calls per session. Start a new session to reset. |
+
+### Connect Claude Desktop
+
+Add this to `claude_desktop_config.json` (Settings, Developer, Edit Config) and restart Claude Desktop. Replace `/path/to/neo-erp` with your clone. On Windows, use the full path to `.venv\Scripts\python.exe` and double the backslashes.
+
+```json
+{
+  "mcpServers": {
+    "neo-erp": {
+      "command": "/path/to/neo-erp/.venv/bin/python",
+      "args": ["-m", "neo_erp.mcp_server"],
+      "env": {
+        "PYTHONPATH": "/path/to/neo-erp",
+        "NEO_ERP_DATABASE_URL": "sqlite:////path/to/neo-erp/neo_erp.db"
+      }
+    }
+  }
+}
+```
+
+On Windows the database URL looks like `sqlite:///C:/path/to/neo-erp/neo_erp.db`.
+
+### Connect Claude Code
+
+From the repository root, with the virtual environment active:
+
+```bash
+claude mcp add neo-erp \
+  --env PYTHONPATH="$PWD" \
+  --env NEO_ERP_DATABASE_URL="sqlite:///$PWD/neo_erp.db" \
+  -- "$(which python)" -m neo_erp.mcp_server
+```
+
+Then run `/mcp` in Claude Code to check that `neo-erp` is connected.
+
+### With Docker
+
+If the app runs with `docker compose up`, the client can start the server inside the running container, against the same database:
+
+```json
+{
+  "mcpServers": {
+    "neo-erp": {
+      "command": "docker",
+      "args": ["compose", "-f", "/path/to/neo-erp/docker-compose.yml", "exec", "-T", "api", "python", "-m", "neo_erp.mcp_server"]
+    }
+  }
+}
+```
+
+### Try it
+
+Ask the client something like "What's running low? Propose reorders for anything that runs out in the next two weeks." Then open Approvals in the web UI to approve or reject what it drafted.
+
 ## API
 
 | Method | Path | Purpose |
@@ -124,7 +205,7 @@ See [docs/architecture.md](docs/architecture.md) for the design and [docs/module
 
 1. Sales and inventory with an order desk agent. *(done)*
 2. Procurement module with an append-only audit log and a purchase order approval queue. *(in progress)*
-3. Tools exposed through the Model Context Protocol (MCP).
+3. Tools exposed through the Model Context Protocol (MCP). *(sales and inventory done; procurement tools to follow)*
 4. Document search (RAG) to ground agent answers.
 5. More modules: finance, supply chain and trade, HR, compliance.
 6. Evaluation, monitoring, guardrails and deployment.

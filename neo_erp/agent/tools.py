@@ -8,17 +8,21 @@ Each tool declares:
 No tool runs SQL, and no tool can confirm an order or place a reorder.
 """
 
+import hashlib
+import logging
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from datetime import date
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlmodel import Session
 
 from neo_erp.agent import scope as perms
 from neo_erp.agent.outputs import AgentReport
 from neo_erp.services import inventory, sales, workflows
-from neo_erp.services.errors import NotAllowed
+from neo_erp.services.errors import BusinessError, NotAllowed
+
+log = logging.getLogger("neo_erp.agent")
 
 
 @dataclass(frozen=True)
@@ -237,3 +241,45 @@ def tool_definition(tool: Tool) -> dict:
         "service": tool.service,
         "http": tool.http,
     }
+
+
+def execute_tool(
+    session: Session, *, run_id: str, actor: str, run_scope: perms.RunScope, name: str, arguments: dict | None
+) -> tuple[dict, str]:
+    """Run one tool call with every guard, and return (output, status).
+
+    status is "ok", "error" or "denied". Never raises: failures come back as an
+    output the caller (a model, or an MCP client) can read and act on. Used by the
+    agent runner and by the MCP server, so both apply exactly the same rules.
+    """
+    tool = TOOLS.get(name)
+
+    # 1. Permission check, in code. The visible tool list is a convenience; this is the guard.
+    if tool is None or tool.handler is None:
+        return {"error": "unknown_tool", "message": f"There is no tool named {name}."}, "denied"
+    if not run_scope.allows(tool.permission):
+        return {"error": "permission_denied", "message": f"This run is not allowed to use {name}."}, "denied"
+
+    # 2. Input validation.
+    try:
+        args = tool.input_model.model_validate(arguments or {})
+    except ValidationError as exc:
+        errors = [{"field": ".".join(map(str, e["loc"])), "problem": e["msg"]} for e in exc.errors()]
+        return {"error": "invalid_input", "details": errors}, "error"
+
+    # 3. Idempotency: the same write with the same input in the same run is done once.
+    key = None
+    if tool.writes:
+        key = hashlib.sha256(f"{run_id}|{tool.name}|{args.model_dump_json()}".encode()).hexdigest()[:32]
+
+    # 4. Execute through the service layer; business errors go back to the caller.
+    ctx = ToolContext(session, run_id, actor, run_scope, key)
+    try:
+        return tool.handler(ctx, args), "ok"
+    except BusinessError as exc:
+        session.rollback()
+        return exc.to_dict(), "error"
+    except Exception:
+        session.rollback()
+        log.exception("tool_crashed", extra={"run_id": run_id, "tool": name})
+        return {"error": "internal_error", "message": "The tool failed unexpectedly."}, "error"

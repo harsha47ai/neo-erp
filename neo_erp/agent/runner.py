@@ -11,7 +11,6 @@ One run:
 Every step is written to agent_steps as it happens, so the trail survives a crash.
 """
 
-import hashlib
 import json
 import logging
 import time
@@ -30,7 +29,6 @@ from neo_erp.agent.retry import call_with_retries
 from neo_erp.agent.scope import ORDER_DESK, AgentProfile, RunScope
 from neo_erp.config import Settings
 from neo_erp.models import AgentRun, AgentStep, Approval, RunStatus, StepKind, utcnow
-from neo_erp.services.errors import BusinessError
 
 log = logging.getLogger("neo_erp.agent")
 
@@ -260,42 +258,16 @@ class _RunLoop:
         self.session.add(self.run)
         self.session.commit()  # count the call even if the tool fails and we roll back
         started = time.perf_counter()
-        tool = toolbox.TOOLS.get(call.name)
-
-        # 1. Permission check, in code. The visible tool list is a convenience; this is the guard.
-        if tool is None or tool.handler is None:
-            return self._tool_done(call, {"error": "unknown_tool", "message": f"There is no tool named {call.name}."},
-                                   "denied", started)
-        if not self.run_scope.allows(tool.permission):
-            return self._tool_done(call, {"error": "permission_denied",
-                                          "message": f"This run is not allowed to use {call.name}."}, "denied", started)
-
-        # 2. Input validation.
-        try:
-            args = tool.input_model.model_validate(call.input)
-        except ValidationError as exc:
-            errors = [{"field": ".".join(map(str, e["loc"])), "problem": e["msg"]} for e in exc.errors()]
-            return self._tool_done(call, {"error": "invalid_input", "details": errors}, "error", started)
-
-        # 3. Idempotency: the same write with the same input in the same run is done once.
-        key = None
-        if tool.writes:
-            digest = hashlib.sha256(f"{self.run.id}|{tool.name}|{args.model_dump_json()}".encode()).hexdigest()
-            key = digest[:32]
-
-        # 4. Execute through the service layer; business errors go back to the model.
-        ctx = toolbox.ToolContext(self.session, self.run.id, self.r.profile.identity, self.run_scope, key)
-        try:
-            output = tool.handler(ctx, args)
-        except BusinessError as exc:
-            self.session.rollback()
-            return self._tool_done(call, exc.to_dict(), "error", started)
-        except Exception:
-            self.session.rollback()
-            log.exception("tool_crashed", extra={"run_id": self.run.id, "tool": call.name})
-            return self._tool_done(call, {"error": "internal_error", "message": "The tool failed unexpectedly."},
-                                   "error", started)
-
+        output, status = toolbox.execute_tool(
+            self.session,
+            run_id=self.run.id,
+            actor=self.r.profile.identity,
+            run_scope=self.run_scope,
+            name=call.name,
+            arguments=call.input,
+        )
+        if status != "ok":
+            return self._tool_done(call, output, status, started)
         if "approval_id" in output:
             self.created_approvals.add(output["approval_id"])
         return self._tool_done(call, output, "ok", started)

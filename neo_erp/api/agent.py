@@ -42,24 +42,50 @@ OFFLINE_PROVIDERS = {"mock", "scripted"}
 
 
 def _agent_view(profile: scope.AgentProfile, runner: AgentRunner) -> dict:
+    if profile is scope.MCP_CLIENT:
+        return _mcp_view(profile, runner.settings)
     agent_tools = [t for t in tools.TOOLS.values() if t.name == tools.SUBMIT_REPORT or t.permission in profile.permissions]
-    return {
-        "name": profile.name,
-        "identity": profile.identity,
-        "title": profile.title or profile.name,
-        "description": profile.description,
+    return _profile_view(profile) | {
+        "kind": "agent",
         "provider": runner.llm.provider,
         "model": runner.llm.model,
-        "permissions": sorted(profile.permissions),
-        "read_permissions": sorted(profile.permissions & scope.READ_PERMISSIONS),
-        "write_permissions": sorted(profile.permissions & scope.WRITE_PERMISSIONS),
-        "human_only": [{"permission": p, "action": a} for p, a in scope.HUMAN_ONLY_ACTIONS],
         "run_options": [
             {"option": "read_only", "effect": "Removes every write permission for that run, so it can look but not draft."},
             {"option": "customer_code", "effect": "Drafts are only allowed for that one customer."},
         ],
         "limits": RunLimits.from_settings(runner.settings).__dict__,
         "tools": [tools.tool_definition(t) for t in agent_tools],
+    }
+
+
+def _mcp_view(profile: scope.AgentProfile, settings) -> dict:
+    """The MCP server: an outside client brings its own model and calls the same tools."""
+    run_scope = scope.RunScope.for_run(profile, read_only=settings.mcp_read_only, customer_code=settings.mcp_customer_code)
+    return _profile_view(profile) | {
+        "kind": "mcp",
+        "provider": "mcp",
+        "model": "the MCP client's own model",
+        "connect": "python -m neo_erp.mcp_server",
+        "run_options": [
+            {"option": "NEO_ERP_MCP_READ_ONLY", "effect": "Hides and refuses every write tool."},
+            {"option": "NEO_ERP_MCP_CUSTOMER_CODE", "effect": "Drafts are only allowed for that one customer."},
+        ],
+        "settings": {"read_only": settings.mcp_read_only, "customer_code": settings.mcp_customer_code},
+        "limits": {"max_tool_calls": settings.mcp_max_tool_calls},
+        "tools": [tools.tool_definition(t) for t in tools.visible_tools(run_scope) if t.name != tools.SUBMIT_REPORT],
+    }
+
+
+def _profile_view(profile: scope.AgentProfile) -> dict:
+    return {
+        "name": profile.name,
+        "identity": profile.identity,
+        "title": profile.title or profile.name,
+        "description": profile.description,
+        "permissions": sorted(profile.permissions),
+        "read_permissions": sorted(profile.permissions & scope.READ_PERMISSIONS),
+        "write_permissions": sorted(profile.permissions & scope.WRITE_PERMISSIONS),
+        "human_only": [{"permission": p, "action": a} for p, a in scope.HUMAN_ONLY_ACTIONS],
     }
 
 

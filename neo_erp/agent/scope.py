@@ -53,8 +53,18 @@ ORDER_DESK = AgentProfile(
     "A person approves every draft before anything changes.",
 )
 
+# The MCP server (neo_erp/mcp_server.py): the same tools and permissions as the order
+# desk, used by an outside MCP client (Claude Desktop, Claude Code, ...) with its own model.
+MCP_CLIENT = AgentProfile(
+    name="mcp",
+    permissions=READ_PERMISSIONS | WRITE_PERMISSIONS,
+    title="MCP server",
+    description="Gives Claude Desktop, Claude Code or any other MCP client the order desk tools, with the "
+    "same permissions. Drafts and proposals made through it wait for a person to approve them.",
+)
+
 # Every agent the app knows about, by name.
-AGENTS: dict[str, AgentProfile] = {ORDER_DESK.name: ORDER_DESK}
+AGENTS: dict[str, AgentProfile] = {ORDER_DESK.name: ORDER_DESK, MCP_CLIENT.name: MCP_CLIENT}
 
 
 @dataclass(frozen=True)
