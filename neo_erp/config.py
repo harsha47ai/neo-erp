@@ -26,6 +26,13 @@ class Settings(BaseSettings):
     # comma-separated list such as "sales,procurement". See neo_erp/platform/products.py.
     products: str = "all"
 
+    # --- Sign-in ---------------------------------------------------------------
+    # headers: callers say who they are with X-Actor-Id (local development, no checks).
+    # token: callers sign in at POST /platform/auth/login and send "Authorization: Bearer <token>";
+    #        every route that changes data checks the user's role permissions.
+    auth_mode: Literal["headers", "token"] = "headers"
+    token_ttl_hours: float = 12.0
+
     # --- Model provider ----------------------------------------------------
     # auto: use Anthropic if ANTHROPIC_API_KEY is set, otherwise the offline mock.
     llm_provider: Literal["auto", "anthropic", "openai_compatible", "mock"] = "auto"

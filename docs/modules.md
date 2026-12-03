@@ -9,7 +9,7 @@ The registry in [`neo_erp/platform/products.py`](../neo_erp/platform/products.py
 
 | Product | Package | Schema | Core scope | Agent ideas | Status |
 | --- | --- | --- | --- | --- | --- |
-| Platform and Command Centre | `neo_erp/platform/` | `platform` | Audit log, approval queue, numbering, events, product registry | Agent desk across products | In progress |
+| Platform and Command Centre | `neo_erp/platform/` | `platform` | Users, roles, sign-in, partners, audit log, approval queue, numbering, events, product registry | Agent desk across products | Available ([docs](products/platform/README.md)) |
 | Inventory | `neo_erp/inventory/` | `inventory` | Items, warehouses, stock moves, reservations, reorder rules | Reorder suggestions, discrepancy checks | Planned (first version inside the order desk) |
 | Sales | `neo_erp/sales/` | `sales` | Customers, quotations, sales orders, deliveries | Order desk agent, quote drafting | Available (order desk) |
 | Procurement | `neo_erp/procurement/` | `procurement` | Suppliers, purchase orders, approvals | PO drafts for approval, quote comparison | Available |
