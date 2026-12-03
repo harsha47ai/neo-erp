@@ -21,7 +21,9 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from neo_erp.common.db import Base
 
 # Human-friendly PO numbers (PO-000001) come from their own sequence.
-po_number_seq = Sequence("purchase_order_number_seq", metadata=Base.metadata)
+SCHEMA = "procurement"
+
+po_number_seq = Sequence("purchase_order_number_seq", schema=SCHEMA, metadata=Base.metadata)
 
 
 class PurchaseOrderStatus(StrEnum):
@@ -34,6 +36,7 @@ class PurchaseOrderStatus(StrEnum):
 
 class Supplier(Base):
     __tablename__ = "supplier"
+    __table_args__ = {"schema": SCHEMA}
 
     id: Mapped[int] = mapped_column(primary_key=True)
     code: Mapped[str] = mapped_column(String(32), unique=True, nullable=False)
@@ -62,11 +65,12 @@ class PurchaseOrder(Base):
             "status IN ('draft', 'pending_approval', 'approved', 'rejected', 'cancelled')",
             name="status_valid",
         ),
+        {"schema": SCHEMA},
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     number: Mapped[str] = mapped_column(String(20), unique=True, nullable=False)
-    supplier_id: Mapped[int] = mapped_column(ForeignKey("supplier.id"), nullable=False, index=True)
+    supplier_id: Mapped[int] = mapped_column(ForeignKey("procurement.supplier.id"), nullable=False, index=True)
     status: Mapped[str] = mapped_column(
         String(20), nullable=False, default=PurchaseOrderStatus.DRAFT.value, index=True
     )
@@ -97,11 +101,12 @@ class PurchaseOrderLine(Base):
         UniqueConstraint("purchase_order_id", "line_no", name="uq_purchase_order_line_po_line_no"),
         CheckConstraint("quantity > 0", name="quantity_positive"),
         CheckConstraint("unit_price >= 0", name="unit_price_not_negative"),
+        {"schema": SCHEMA},
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     purchase_order_id: Mapped[int] = mapped_column(
-        ForeignKey("purchase_order.id", ondelete="CASCADE"), nullable=False, index=True
+        ForeignKey("procurement.purchase_order.id", ondelete="CASCADE"), nullable=False, index=True
     )
     line_no: Mapped[int] = mapped_column(Integer, nullable=False)
     item_code: Mapped[str | None] = mapped_column(String(64))

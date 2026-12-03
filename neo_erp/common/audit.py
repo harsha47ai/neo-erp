@@ -23,7 +23,7 @@ from neo_erp.common.request_context import request_id_var
 
 class AuditLog(Base):
     __tablename__ = "audit_log"
-    __table_args__ = (Index("ix_audit_log_entity", "entity_type", "entity_id"),)
+    __table_args__ = (Index("ix_audit_log_entity", "entity_type", "entity_id"), {"schema": "platform"})
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     occurred_at: Mapped[datetime] = mapped_column(

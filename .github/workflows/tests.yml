@@ -31,3 +31,23 @@ jobs:
         env:
           NEO_ERP_LLM_PROVIDER: mock
           NEO_TEST_DATABASE_URL: postgresql+psycopg://neo:neo@localhost:5432/neo_erp_test
+
+  containers:
+    # Builds every image and checks that each product container starts and answers /health.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and start every product
+        run: docker compose --profile products up --build --detach --wait --wait-timeout 180
+      - name: Health checks
+        run: |
+          curl --fail --silent http://localhost:8000/health   # Command Centre
+          curl --fail --silent http://localhost:8102/health   # Sales
+          curl --fail --silent http://localhost:8103/health   # Procurement
+          curl --fail --silent http://localhost:8103/platform/products
+      - name: Logs on failure
+        if: failure()
+        run: docker compose --profile products logs
+      - name: Stop
+        if: always()
+        run: docker compose --profile products down --volumes

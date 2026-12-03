@@ -34,6 +34,7 @@ class ApprovalRequest(Base):
         ),
         Index("ix_approval_request_status", "status"),
         Index("ix_approval_request_requested_by_id", "requested_by_id"),
+        {"schema": "platform"},
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)

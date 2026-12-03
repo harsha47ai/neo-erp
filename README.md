@@ -27,7 +27,9 @@ cp .env.example .env     # add ANTHROPIC_API_KEY, or leave it empty for mock mod
 docker compose up --build
 ```
 
-This starts PostgreSQL and the app, applies migrations and loads sample data. Open http://localhost:8000 for the order desk and http://localhost:8000/docs for the API.
+This starts PostgreSQL, applies migrations, loads sample data, and starts the Command Centre (every product in one container) and the event worker. Open http://localhost:8000 for the order desk and http://localhost:8000/docs for the API.
+
+Each product also has its own image. `docker compose --profile products up --build` starts every product in its own container as well. See [docs/setup/docker.md](docs/setup/docker.md).
 
 ### Local Python
 
@@ -55,7 +57,8 @@ All settings come from environment variables or a `.env` file in the repository 
 | `ANTHROPIC_API_KEY` | empty | Anthropic API key. |
 | `NEO_ERP_MODEL` | `claude-sonnet-5-5` | Model id for the chosen provider. |
 | `NEO_ERP_DATABASE_URL` | `sqlite:///./neo_erp.db` | Database URL. Docker Compose sets it to its PostgreSQL service. |
-| `NEO_TEST_DATABASE_URL` | `postgresql+psycopg://neo:neo@localhost:5432/neo_erp_test` | Database for the procurement tests. |
+| `NEO_ERP_PRODUCTS` | `all` | Which products this process serves: `all` (the Command Centre) or a list such as `sales,procurement`. |
+| `NEO_TEST_DATABASE_URL` | `postgresql+psycopg://neo:neo@localhost:5432/neo_erp_test` | Database for the PostgreSQL tests. The migration tests also create `neo_erp_migrations` next to it. |
 
 ## Project layout
 
@@ -67,7 +70,8 @@ neo_erp/
   schemas.py           HTTP request bodies
   seed.py              sample customers, products and 30 days of sales
   logging_config.py    JSON logs
-  main.py              FastAPI app, error handling, request ids
+  main.py              FastAPI app for the selected products, error handling, request ids
+  platform/            product registry, document numbering, event outbox and worker
   mcp_server.py        the agent tools as an MCP server (python -m neo_erp.mcp_server)
   web/                 the order desk UI at /ui/ (no build step)
   services/            business rules (no AI)
@@ -94,7 +98,7 @@ neo_erp/
     prompts.py         system prompt and request wrapping
     mock_llm.py        scripted model for tests, rule-based model for mock mode
 migrations/            Alembic migrations (procurement and the audit log)
-tests/                 test suite (no API key needed); tests/procurement/ needs PostgreSQL
+tests/                 test suite (no API key needed); tests/procurement/, tests/platform/ and tests/migrations/ need PostgreSQL
 docs/                  architecture, modules, procurement
 ```
 
@@ -179,7 +183,7 @@ If the app runs with `docker compose up`, the client can start the server inside
   "mcpServers": {
     "neo-erp": {
       "command": "docker",
-      "args": ["compose", "-f", "/path/to/neo-erp/docker-compose.yml", "exec", "-T", "api", "python", "-m", "neo_erp.mcp_server"]
+      "args": ["compose", "-f", "/path/to/neo-erp/docker-compose.yml", "exec", "-T", "command", "python", "-m", "neo_erp.mcp_server"]
     }
   }
 }

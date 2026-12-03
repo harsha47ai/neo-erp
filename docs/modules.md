@@ -1,20 +1,23 @@
-# Modules
+# Products
 
-Neo ERP is a generic ERP. Each module has two parts:
+Neo ERP is a generic ERP made of products. Each product has two parts:
 
-- **Core service** — data, business rules and APIs. The system of record.
-- **Agent layer** — tools (exposed through MCP) and agents that use them, with human approval for high-impact actions.
+- **Core service.** Data, business rules and APIs: the system of record. Its tables live in the product's own PostgreSQL schema.
+- **Agent layer.** Tools (also served over MCP) and agents that use them, with human approval for high-impact actions.
 
-Most modules below are still planned. Sales and inventory have a first working version in [`neo_erp/services/`](../neo_erp/services/), and procurement lives in [`neo_erp/procurement/`](../neo_erp/procurement/) (see [procurement.md](procurement.md)). New modules get their own subpackage the same way.
+The registry in [`neo_erp/platform/products.py`](../neo_erp/platform/products.py) is the source of truth; `GET /platform/products` returns it. Products are listed in build order, and each only depends on products above it.
 
-| Module | Package (planned) | Core service scope | Agent layer ideas | Status |
-| --- | --- | --- | --- | --- |
-| Finance and accounting | `neo_erp/finance/` | Chart of accounts, ledger, invoices, payments, period close | Invoice matching, anomaly flags, close checklist assistant | Planned |
-| Procurement | `neo_erp/procurement/` | Suppliers, requisitions, quotes, purchase orders | Quote comparison, PO drafts for approval, supplier Q&A | In progress: suppliers and purchase orders |
-| Inventory | `neo_erp/inventory/` | Items, warehouses, stock levels, movements | Reorder suggestions, demand forecasts, discrepancy checks | In progress |
-| Sales and CRM | `neo_erp/sales/` | Customers, leads, quotes, sales orders | Lead summaries, quote drafting, follow-up suggestions | In progress |
-| Supply chain and trade | `neo_erp/supply_chain/` | Shipments, carriers, trade documents | Shipment tracking, document checks, delay alerts | Planned |
-| HR | `neo_erp/hr/` | Employees, leave, onboarding | Policy Q&A, onboarding checklists, leave triage | Planned |
-| Compliance | `neo_erp/compliance/` | Policies, controls, audit evidence | Control checks, evidence gathering, policy lookups | Planned |
+| Product | Package | Schema | Core scope | Agent ideas | Status |
+| --- | --- | --- | --- | --- | --- |
+| Platform and Command Centre | `neo_erp/platform/` | `platform` | Audit log, approval queue, numbering, events, product registry | Agent desk across products | In progress |
+| Inventory | `neo_erp/inventory/` | `inventory` | Items, warehouses, stock moves, reservations, reorder rules | Reorder suggestions, discrepancy checks | Planned (first version inside the order desk) |
+| Sales | `neo_erp/sales/` | `sales` | Customers, quotations, sales orders, deliveries | Order desk agent, quote drafting | Available (order desk) |
+| Procurement | `neo_erp/procurement/` | `procurement` | Suppliers, purchase orders, approvals | PO drafts for approval, quote comparison | Available |
+| Finance and Accounting | `neo_erp/finance/` | `finance` | Chart of accounts, journals, invoices, payments, reports | Invoice matching, anomaly flags | Planned |
+| CRM | `neo_erp/crm/` | `crm` | Leads, opportunities, pipeline, activities | Lead summaries, follow-up drafts | Planned |
+| HR | `neo_erp/hr/` | `hr` | Employees, departments, leave, attendance, expense claims | Policy Q&A, leave triage | Planned |
+| Manufacturing | `neo_erp/manufacturing/` | `manufacturing` | Bills of materials, work centres, work orders | Material shortage alerts | Planned |
 
-See the [architecture](../docs/architecture.md) for how modules and agents fit together.
+Shipments are part of Inventory, and compliance controls are part of the platform.
+
+See the [architecture](architecture.md) and the [decision records](adr/README.md) for how products fit together.
