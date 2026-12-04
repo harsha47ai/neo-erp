@@ -125,8 +125,9 @@ def test_agents_screen_lists_the_mcp_server(client):
     mcp = agents["mcp"]
     assert mcp["kind"] == "mcp" and mcp["provider"] == "mcp"
     assert mcp["connect"] == "python -m neo_erp.mcp_server"
-    # Same tools and permissions as the order desk, minus the runner's own submit_report.
+    # The order desk's tools and permissions, minus the runner's own submit_report. Procurement
+    # is added on PostgreSQL only, and these tests use SQLite.
     desk_tools = {t["name"] for t in agents["order-desk"]["tools"]} - {"submit_report"}
     assert {t["name"] for t in mcp["tools"]} == desk_tools
-    assert mcp["permissions"] == agents["order-desk"]["permissions"]
+    assert set(agents["order-desk"]["permissions"]) < set(mcp["permissions"])
     assert all(t["needs_human_approval"] == t["access"].startswith("draft") for t in mcp["tools"])

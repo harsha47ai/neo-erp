@@ -11,7 +11,7 @@ An agentic-first, open-source ERP. Agents are first-class users of the system: t
 - **Scoped permissions.** Each agent run is bound to an explicit set of `record:action` permissions.
 - **Human approvals.** Agents draft; only a person can approve or reject. The API refuses approvals from agent actors.
 - **Audit trail.** Every agent run, step, tool call and decision is stored and can be inspected.
-- **MCP server.** The same tools, permissions and approvals for Claude Desktop, Claude Code or any MCP client.
+- **MCP server.** The same tools, permissions and approvals, plus procurement, for Claude Desktop, Claude Code or any MCP client.
 - **Procurement core.** Suppliers and purchase orders with a status life cycle where agents propose and people approve. See [docs/procurement.md](docs/procurement.md).
 - **Append-only audit log.** Every procurement change is recorded in the same transaction, and a PostgreSQL trigger blocks edits and deletes.
 - **Run limits.** Caps on tool calls, model calls, tokens, cost and wall-clock time per run.
@@ -118,15 +118,19 @@ Colours are deliberate: blue is something a person does, orange is the agent, an
 
 Neo ERP also runs as a [Model Context Protocol](https://modelcontextprotocol.io) server, so Claude Desktop, Claude Code or any other MCP client can use it with its own model.
 
-It serves the order desk agent's tools, with the same definitions, permissions and checks (`neo_erp/mcp_server.py` calls the same `tools.execute_tool` as the agent runner):
+It serves the order desk agent's tools plus procurement, with the same definitions, permissions and checks (`neo_erp/mcp_server.py` calls the same `tools.execute_tool` as the agent runner):
 
 | Tool | Access |
 | --- | --- |
 | `find_customer`, `search_products`, `get_stock`, `check_availability`, `sales_velocity` | Read only |
 | `draft_sales_order` | Creates a draft order and a pending approval |
 | `propose_reorder` | Creates a reorder proposal and a pending approval |
+| `search_suppliers`, `get_supplier`, `list_purchase_orders` | Read only (PostgreSQL only) |
+| `draft_purchase_order` | Creates a purchase order in `pending_approval` and puts it in the approval queue. Orders over 25,000 are refused (PostgreSQL only) |
 
-No tool confirms an order, places a reorder or decides an approval. A person does that in the Approvals view, exactly as for the built-in agent. The approval records `agent:mcp` as the requester.
+No tool confirms an order, places a reorder, approves a purchase order or decides an approval. A person does that in Neo ERP: sales drafts and reorders under Approvals, purchase orders in the approval queue (`/approval-queue`). Every draft records `agent:mcp` as the requester, and procurement changes also land in the audit log.
+
+The procurement tools appear only when the database is PostgreSQL, since procurement's tables come from the Alembic migrations (see [docs/procurement.md](docs/procurement.md)). On SQLite the server offers the sales and inventory tools alone.
 
 Each client session is stored as one agent run (agent `mcp`), with every tool call as a step. It appears under Agent runs and on the Agents screen.
 
@@ -135,8 +139,8 @@ Each client session is stored as one agent run (agent `mcp`), with every tool ca
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `NEO_ERP_DATABASE_URL` | `sqlite:///./neo_erp.db` | Use the same database as the web app. Give an absolute path, since clients start the server from their own folder. |
-| `NEO_ERP_MCP_READ_ONLY` | `false` | `true` hides and refuses the two write tools. |
-| `NEO_ERP_MCP_CUSTOMER_CODE` | empty | Only allow drafts for this one customer. |
+| `NEO_ERP_MCP_READ_ONLY` | `false` | `true` hides and refuses every write tool. |
+| `NEO_ERP_MCP_CUSTOMER_CODE` | empty | Only allow sales order drafts for this one customer. |
 | `NEO_ERP_MCP_REQUESTED_BY` | `mcp-user` | The person shown on the run, for the audit trail. |
 | `NEO_ERP_MCP_MAX_TOOL_CALLS` | `200` | Tool calls per session. Start a new session to reset. |
 
@@ -191,7 +195,7 @@ If the app runs with `docker compose up`, the client can start the server inside
 
 ### Try it
 
-Ask the client something like "What's running low? Propose reorders for anything that runs out in the next two weeks." Then open Approvals in the web UI to approve or reject what it drafted.
+Ask the client something like "What's running low? Propose reorders for anything that runs out in the next two weeks." or "Draft a purchase order to Paper Co for 4 boxes of copy paper at 21.50 each." Then approve or reject what it drafted in the web UI or the approval queue.
 
 ## API
 
@@ -226,7 +230,7 @@ See [docs/architecture.md](docs/architecture.md) for the design, [docs/modules.m
 
 1. Sales and inventory with an order desk agent. *(done)*
 2. Procurement module with an append-only audit log and a purchase order approval queue. *(in progress)*
-3. Tools exposed through the Model Context Protocol (MCP). *(sales and inventory done; procurement tools to follow)*
+3. Tools exposed through the Model Context Protocol (MCP). *(done)*
 4. Document search (RAG) to ground agent answers.
 5. More modules: finance, supply chain and trade, HR, compliance.
 6. Evaluation, monitoring, guardrails and deployment.
